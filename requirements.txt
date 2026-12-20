@@ -1,0 +1,7 @@
+# Runtime dependencies. We add libraries only when a component needs them.
+requests>=2.32        # HTTP client for the Kalshi REST API
+nba_api>=1.12         # Python client for stats.nba.com (also installs pandas + numpy)
+python-dotenv>=1.0    # Loads settings from a local .env file (never committed)
+
+# Development dependencies
+pytest>=8.0           # Unit testing

@@ -1,0 +1,64 @@
+# Project roadmap
+
+Legend: ✅ done · 🔄 in progress · ⬜ not started
+
+## Approved decisions (2026-12-19)
+- nba_api (stats.nba.com) is the primary NBA source, with Kaggle/GitHub datasets as fallback; Basketball Reference is not used.
+- Core model: expected minutes x per-minute rate -> count distribution -> P(stat >= k).
+- The Kalshi price snapshot logger starts in Phase 1, before the models exist.
+
+## Phase 0: Foundation 🔄
+- ✅ Research and verify data sources ([docs/DATA_SOURCES.md](docs/DATA_SOURCES.md))
+- ✅ Architecture ([docs/ARCHITECTURE.md](docs/ARCHITECTURE.md))
+- ✅ Contract economics module (fees, EV, break-even, YES/NO evaluation) + 17 tests
+- ✅ Data source health check script
+- ⬜ Windows environment set up ([docs/SETUP_WINDOWS.md](docs/SETUP_WINDOWS.md))
+- ⬜ GitHub repository created, first commit pushed
+- ⬜ `check_sources.py` run from your laptop
+
+## Phase 1: Data ingestion ⬜
+- Config loading (`.env`), logging setup
+- SQLite schema: players, teams, games, player box scores
+- nba_api client with caching, retry, and polite rate limiting
+- Backfill several past seasons of player game logs
+- Kalshi client: list NBA prop markets, parse ticker -> (player, stat, threshold)
+- **Kalshi price snapshot logger** (start collecting history early)
+
+## Phase 2: Exploration and features ⬜
+- Exploratory analysis notebook: distributions of points / rebounds / assists
+- Point-in-time rolling features (last 5/10/20, season, EWMA), minutes, usage
+- Rest days, back-to-backs, home/away, opponent pace and defensive rating
+- Leakage tests; feature documentation (`docs/FEATURES.md`)
+
+## Phase 3: Statistical baselines ⬜
+- Rolling-average predictor, minutes x per-minute-rate predictor
+- Poisson vs Negative Binomial vs Normal: which fits each stat?
+- P(stat >= k) for every threshold; Brier score, log loss, calibration curves
+
+## Phase 4: Backtesting ⬜
+- Walk-forward (chronological) evaluation over past seasons
+- Prediction log table: every prediction stored before the game, scored after
+- Baseline comparison report
+
+## Phase 5: Machine learning ⬜
+- Linear/Poisson regression, random forest, LightGBM
+- Separate minutes model; distributional outputs; probability calibration
+- Must beat Phase 3 baselines out of sample, or we keep the baseline
+
+## Phase 6: Game context ⬜
+- Official injury report parser; teammate-availability features
+- Starter vs bench, role changes after trades/injuries
+
+## Phase 7: Recommendation engine ⬜
+- Map markets to model probabilities; evaluate YES and NO at executable asks
+- Rank by EV, uncertainty, liquidity, spread; 2x / 3x / 5x buckets
+- Reasons and invalidating factors per recommendation; explicit "no opportunities"
+- Evaluate against logged Kalshi prices
+
+## Phase 8: Presentation ⬜
+- CLI daily report, then Streamlit dashboard
+- README with honest evaluation results and limitations
+
+## Phase 9: Extensions ⬜
+- More stats (3PM, steals, blocks, PRA, double/triple-doubles), daily automation,
+  notifications, C++ inference, CPU/GPU/FPGA benchmarking

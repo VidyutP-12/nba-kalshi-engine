@@ -1,0 +1,29 @@
+# Secrets: never commit these
+.env
+*.pem
+*.key
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+
+# Data and generated artifacts (too large or licensed; rebuild locally)
+data/
+*.sqlite
+*.db
+*.parquet
+*.csv
+models/artifacts/
+reports/generated/
+
+# Editors and OS
+.vscode/*
+!.vscode/settings.json
+!.vscode/extensions.json
+.idea/
+.DS_Store
+Thumbs.db
