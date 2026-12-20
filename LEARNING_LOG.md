@@ -28,15 +28,33 @@ One entry per development session. Newest at the top.
 - Fee is proportional to P(1 - P): the variance of a Bernoulli(P), maximal at P = 0.5
 - P(win) and EV are different things: a 90% favorite can be negative EV
 
+### Environment and tools learned
+- Installing Python with `winget`; why a terminal must be reopened after an install (PATH is read once)
+- PowerShell execution policy (`Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`) to activate a venv
+- Smart App Control blocks `pip.exe` / `pytest.exe`: always use `python -m pip` and `python -m pytest`
+- Git loop: `git status` -> `git add .` -> `git commit -m "..."` -> `git push`; `-m` needs a quoted message
+- VS Code: Explorer, Ctrl+P to open files, Restricted Mode / trusting a folder, Auto Save
+- Objects and attributes: `evaluate_side` returns a `SideEvaluation`; read fields with `.expected_value`
+- The REPL (`python` then type code) for exploring what a function returns
+
 ### Exercises
-- [ ] Exercise 1 (see thread): `best_side()`
+- [x] Exercise 1: `best_side()` written by me, plus 2 pytest tests (19 tests passing)
 - [ ] Concept check questions (see thread)
 
-### Mistakes encountered
-- (none yet)
+### Mistakes encountered (and what they taught me)
+- Typo `evaluateside` -> NameError. Read the error name; it says exactly what is missing.
+- Passed `1 - p_yes` for NO although `evaluate_side` already flips it -> double flip. Read the function you call.
+- `elif` with no condition -> SyntaxError. `elif` = "else if ___"; use `else:` when there is no condition.
+- Compared YES to NO but never to 0, so a negative-EV side could be returned. "Which is better?" and "is it worth doing?" are separate questions.
+- Special-cased the exact example (`p_yes == 0.5 and yes_ask == no_ask`) -> works for the test, fails in general. This is **overfitting**, the same failure mode as in ML.
+- `ImportError: cannot import name 'best_side'` because the file was not saved. pytest reads the disk, not the editor.
+- Test asserted `result is None` and then `result.side`: contradictory; also chose inputs that were not actually "both negative". Compute the expected answer by hand before writing a test.
 
 ### Review
 - Floating-point comparisons: why `0.1 + 0.2 != 0.3` and why we use `pytest.approx`
+- Run `python -m pytest` after every change instead of guessing whether code is right
 
 ### What I can now implement independently
-- (fill in after the exercise)
+- Small pure functions that call existing helpers and branch with `if / elif / else`
+- Simple pytest tests: call a function, `assert` on the result, `is None` vs `==`
+- The basic Git commit/push loop

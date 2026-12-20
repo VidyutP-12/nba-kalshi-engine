@@ -1,0 +1,4 @@
+# Normalize line endings: store LF in the repo, let Git handle checkout.
+* text=auto eol=lf
+*.ps1 text eol=crlf
+*.png binary
