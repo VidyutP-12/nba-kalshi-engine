@@ -12,9 +12,9 @@ Legend: ✅ done · 🔄 in progress · ⬜ not started
 - ✅ Architecture ([docs/ARCHITECTURE.md](docs/ARCHITECTURE.md))
 - ✅ Contract economics module (fees, EV, break-even, YES/NO evaluation) + 17 tests
 - ✅ Data source health check script
-- ⬜ Windows environment set up ([docs/SETUP_WINDOWS.md](docs/SETUP_WINDOWS.md))
+- ✅ Windows environment set up ([docs/SETUP_WINDOWS.md](docs/SETUP_WINDOWS.md))
 - ⬜ GitHub repository created, first commit pushed
-- ⬜ `check_sources.py` run from your laptop
+- ✅ `check_sources.py` run from your laptop: Kalshi, stats.nba.com and cdn.nba.com all reachable
 
 ## Phase 1: Data ingestion ⬜
 - Config loading (`.env`), logging setup

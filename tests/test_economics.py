@@ -6,6 +6,7 @@ Run from the project root with:  pytest
 import pytest
 
 from nba_kalshi.markets.economics import (
+    best_side,
     break_even_probability,
     evaluate_side,
     expected_value,
@@ -78,3 +79,14 @@ class TestEvaluateSide:
     def test_invalid_side_raises(self):
         with pytest.raises(ValueError):
             evaluate_side("MAYBE", p_yes=0.5, ask_price=0.5)  # type: ignore[arg-type]
+
+class TestBestSide:
+    def test_picks_yes_when_only_yes_is_positive(self):
+        # 60% to win, YES costs 0.50 + 0.02 fee -> EV = +0.08
+        result = best_side(0.60, 0.50, 0.52)
+        assert result is not None
+        assert result.side == "YES"
+
+    def test_both_sides_negative(self):
+        result = best_side(0.40, 0.45, 0.70)
+        assert result is None

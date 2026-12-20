@@ -21,6 +21,8 @@ Note the difference between p_win and EV: a 90% favorite priced at $0.95
 wins 90% of the time but loses money on average.
 """
 
+
+
 from __future__ import annotations
 
 import math
@@ -150,3 +152,17 @@ def evaluate_side(side: Side, p_yes: float, ask_price: float, contracts: int = 1
         gross_multiplier=PAYOUT / cost,
         net_profit_if_win=PAYOUT - cost,
     )
+
+def best_side(p_yes: float, yes_ask: float, no_ask: float) -> SideEvaluation | None:
+    """Return the side (YES or NO) with the higher positive expected value.
+
+    Return None if neither side has positive EV (that means: no bet).
+    """
+    yes_result = evaluate_side("YES", p_yes, yes_ask)
+    no_result = evaluate_side("NO", p_yes, no_ask)
+    if yes_result.expected_value > 0 and yes_result.expected_value >= no_result.expected_value:
+        return yes_result
+    elif no_result.expected_value > 0:
+        return no_result
+    else:
+        return None
