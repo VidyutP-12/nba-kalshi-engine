@@ -7,20 +7,23 @@ Legend: ✅ done · 🔄 in progress · ⬜ not started
 - Core model: expected minutes x per-minute rate -> count distribution -> P(stat >= k).
 - The Kalshi price snapshot logger starts in Phase 1, before the models exist.
 
-## Phase 0: Foundation 🔄
+## Phase 0: Foundation ✅
 - ✅ Research and verify data sources ([docs/DATA_SOURCES.md](docs/DATA_SOURCES.md))
 - ✅ Architecture ([docs/ARCHITECTURE.md](docs/ARCHITECTURE.md))
 - ✅ Contract economics module (fees, EV, break-even, YES/NO evaluation) + 17 tests
 - ✅ Data source health check script
 - ✅ Windows environment set up ([docs/SETUP_WINDOWS.md](docs/SETUP_WINDOWS.md))
-- ⬜ GitHub repository created, first commit pushed
+- ✅ GitHub repository created, first commit pushed
+- ✅ Exercise 1: `best_side()` (written by vid)
 - ✅ `check_sources.py` run from your laptop: Kalshi, stats.nba.com and cdn.nba.com all reachable
 
-## Phase 1: Data ingestion ⬜
-- Config loading (`.env`), logging setup
-- SQLite schema: players, teams, games, player box scores
-- nba_api client with caching, retry, and polite rate limiting
-- Backfill several past seasons of player game logs
+## Phase 1: Data ingestion 🔄
+- ✅ Config loading (`.env`), logging setup
+- ✅ SQLite schema: player game logs (upsert, indexes)
+- ✅ nba_api downloader with caching, retry, and polite rate limiting (`scripts/ingest_nba.py`)
+- ⬜ Backfill past seasons of player game logs (run on your laptop)
+- ⬜ Query helpers (exercise 2)
+- ⬜ Team game logs (pace, defensive rating) and schedule
 - Kalshi client: list NBA prop markets, parse ticker -> (player, stat, threshold)
 - **Kalshi price snapshot logger** (start collecting history early)
 
