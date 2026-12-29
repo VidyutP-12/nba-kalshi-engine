@@ -61,6 +61,31 @@ CREATE TABLE IF NOT EXISTS player_game_logs (
 -- Indexes make common lookups fast (like a book's index).
 CREATE INDEX IF NOT EXISTS idx_pgl_player_date ON player_game_logs (player_id, game_date);
 CREATE INDEX IF NOT EXISTS idx_pgl_date ON player_game_logs (game_date);
+
+-- One row per market per snapshot. Prices change constantly, so we keep
+-- every snapshot: this table becomes our historical price record.
+CREATE TABLE IF NOT EXISTS kalshi_market_snapshots (
+    snapshot_ts    TEXT    NOT NULL,   -- UTC ISO timestamp when we fetched it
+    ticker         TEXT    NOT NULL,
+    event_ticker   TEXT    NOT NULL,
+    series_ticker  TEXT    NOT NULL,
+    stat           TEXT    NOT NULL,
+    player_name    TEXT    NOT NULL,
+    threshold      INTEGER NOT NULL,   -- YES iff stat >= threshold
+    status         TEXT    NOT NULL,
+    yes_bid        REAL,
+    yes_ask        REAL,
+    no_bid         REAL,
+    no_ask         REAL,
+    yes_bid_size   REAL,
+    yes_ask_size   REAL,
+    volume         REAL,
+    open_interest  REAL,
+    close_time     TEXT,
+    PRIMARY KEY (ticker, snapshot_ts)
+);
+
+CREATE INDEX IF NOT EXISTS idx_kms_event ON kalshi_market_snapshots (event_ticker, snapshot_ts);
 """
 
 # Column order used when inserting. Must match the keys of each row dict.
@@ -107,6 +132,34 @@ def upsert_player_game_logs(conn: sqlite3.Connection, rows: Iterable[Mapping[str
     return len(values)
 
 
+SNAPSHOT_COLUMNS: tuple[str, ...] = (
+    "ticker", "event_ticker", "series_ticker", "stat", "player_name", "threshold",
+    "status", "yes_bid", "yes_ask", "no_bid", "no_ask", "yes_bid_size", "yes_ask_size",
+    "volume", "open_interest", "close_time",
+)
+
+
+def insert_market_snapshots(
+    conn: sqlite3.Connection, snapshot_ts: str, markets: Iterable[object]
+) -> int:
+    """Store one snapshot of many markets, all stamped with the same time.
+
+    ``markets`` are ``PropMarket`` objects (anything with the attributes in
+    SNAPSHOT_COLUMNS works). ``getattr(obj, "name")`` reads an attribute by
+    its name as a string, the same as ``obj.name``.
+    """
+    columns = ("snapshot_ts", *SNAPSHOT_COLUMNS)
+    sql = (
+        f"INSERT OR IGNORE INTO kalshi_market_snapshots ({', '.join(columns)}) "
+        f"VALUES ({', '.join('?' for _ in columns)})"
+    )
+    values = [(snapshot_ts, *(getattr(m, col) for col in SNAPSHOT_COLUMNS)) for m in markets]
+    with conn:
+        conn.executemany(sql, values)
+    logger.info("Stored %d market snapshots at %s", len(values), snapshot_ts)
+    return len(values)
+
+
 def count_rows(conn: sqlite3.Connection, season: str | None = None) -> int:
     """Number of player-game rows, optionally for one season."""
     if season is None:
@@ -115,7 +168,8 @@ def count_rows(conn: sqlite3.Connection, season: str | None = None) -> int:
         "SELECT COUNT(*) FROM player_game_logs WHERE season = ?", (season,)
     ).fetchone()[0]
 
-def player_recent_games(conn, player_name: str, before_date: str, n: int = 10) -> list[sqlite3.Row]:
+
+def player_recent_games(conn: sqlite3.Connection, player_name: str, before_date: str, n: int = 10) -> list[sqlite3.Row]:
     """The player's last n games strictly BEFORE before_date ('YYYY-MM-DD'), newest first."""
     sql = """
         SELECT * FROM player_game_logs

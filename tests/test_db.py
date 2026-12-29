@@ -6,8 +6,7 @@ from pathlib import Path
 import pytest
 
 from nba_kalshi.data.nba_stats import parse_game_logs
-from nba_kalshi.storage.db import connect, count_rows, upsert_player_game_logs
-from src.nba_kalshi.storage.db import player_recent_games
+from nba_kalshi.storage.db import connect, count_rows, player_recent_games, upsert_player_game_logs
 
 FIXTURE = Path(__file__).parent / "fixtures" / "leaguegamelog_sample.json"
 
@@ -59,6 +58,7 @@ def test_connect_creates_file(tmp_path):
     db_file = tmp_path / "nested" / "test.sqlite"
     connect(db_file).close()
     assert db_file.exists()
+
 
 def test_recent_games_excludes_game_on_the_date(conn, rows):
     # Leakage guard: a game ON before_date must not be returned.

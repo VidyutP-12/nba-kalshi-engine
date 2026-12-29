@@ -4,6 +4,39 @@ One entry per development session. Newest at the top.
 
 ---
 
+## Session 2 (2026-12-21): Phase 1, data ingestion
+
+### Concepts introduced
+- **Configuration management**: settings from environment variables / `.env`, with defaults (`config.py`)
+- **Logging** vs print: levels, timestamps, log files (`logging_setup.py`)
+- **Relational databases / SQLite**: tables, primary keys, indexes, transactions
+- **SQL**: `SELECT ... FROM ... WHERE ... ORDER BY ... LIMIT`; `?` placeholders and SQL injection
+- **Upsert and idempotency**: re-running a pipeline must not duplicate data
+- **Caching** and **exponential backoff** for an unreliable API
+- **Dependency injection**: passing `fetcher` / `sleep` in so tests can use fakes
+- pytest **fixtures** (`conn`, `rows`, `tmp_path`, `monkeypatch`)
+
+### Mathematical / ML concepts
+- **Data leakage**: features must use only games strictly before the prediction date; with `<=` a backtest peeks at the answer
+- Why ISO dates (`YYYY-MM-DD`) sort correctly as text: biggest unit first, fixed width
+
+### Exercises
+- [x] Exercise 2: `player_recent_games()` (SQL query) + leakage test + ordering test (45 tests passing)
+- [x] Concept questions: leakage (half: missed the backtesting angle), ISO date sorting (correct)
+
+### Mistakes encountered
+- Expected the game "the day before" (10-22) instead of the most recent existing game (10-21). Lesson: compute expected values from the actual fixture data; read pytest's `assert` diff.
+
+### Review
+- The difference between live prediction and backtesting, and why leakage only shows up in backtests
+- Names are not unique IDs: switch to `player_id` when building features
+
+### What I can now implement independently
+- Simple parameterized SQL queries from Python
+- Tests that use existing fixtures
+
+---
+
 ## Session 1 (2026-12-20): Project kickoff
 
 ### Concepts introduced

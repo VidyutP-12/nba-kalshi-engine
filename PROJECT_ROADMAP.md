@@ -21,11 +21,13 @@ Legend: ✅ done · 🔄 in progress · ⬜ not started
 - ✅ Config loading (`.env`), logging setup
 - ✅ SQLite schema: player game logs (upsert, indexes)
 - ✅ nba_api downloader with caching, retry, and polite rate limiting (`scripts/ingest_nba.py`)
-- ⬜ Backfill past seasons of player game logs (run on your laptop)
-- ⬜ Query helpers (exercise 2)
+- ✅ Ingested 2025-26 and 2026-27 player game logs (35,983 rows)
+- ✅ `player_recent_games` query helper with leakage test (exercise 2, written by vid)
 - ⬜ Team game logs (pace, defensive rating) and schedule
-- Kalshi client: list NBA prop markets, parse ticker -> (player, stat, threshold)
-- **Kalshi price snapshot logger** (start collecting history early)
+- ✅ Kalshi client: list NBA prop markets, parse ticker -> (player, stat, threshold)
+- ✅ **Kalshi price snapshot logger**: first snapshot 2026-12-21, 1,160 markets
+- ⬜ `parse_event_ticker` (exercise 3)
+- ⬜ Schedule snapshots automatically (Windows Task Scheduler)
 
 ## Phase 2: Exploration and features ⬜
 - Exploratory analysis notebook: distributions of points / rebounds / assists
