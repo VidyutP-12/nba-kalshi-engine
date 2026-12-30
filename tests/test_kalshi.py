@@ -5,13 +5,14 @@ real format, including one malformed market the parser must skip.
 """
 
 import json
+from datetime import date
 from pathlib import Path
 
 import pytest
 import requests
 
 from nba_kalshi.markets.kalshi_client import KalshiClient
-from nba_kalshi.markets.parsing import parse_market, player_from_title, threshold_from_strike
+from nba_kalshi.markets.parsing import parse_event_ticker, parse_market, player_from_title, threshold_from_strike
 from nba_kalshi.storage.db import connect, insert_market_snapshots
 
 FIXTURE = Path(__file__).parent / "fixtures" / "kalshi_markets_sample.json"
@@ -117,3 +118,12 @@ class TestSnapshotStorage:
         insert_market_snapshots(conn, "2026-12-21T19:00:00+00:00", markets)  # a later snapshot
         count = conn.execute("SELECT COUNT(*) FROM kalshi_market_snapshots").fetchone()[0]
         assert count == 4  # 2 markets x 2 distinct snapshot times
+
+class TestParseEventTicker:
+    def test_normal_ticker(self):
+        result = parse_event_ticker("KXNBAPTS-26DEC19CHIDAL")
+        assert result == (date(2026, 12, 19), "CHI", "DAL")
+
+    def test_bad_ticker_raises(self):
+        with pytest.raises(ValueError):
+            parse_event_ticker("NOTATICKER")

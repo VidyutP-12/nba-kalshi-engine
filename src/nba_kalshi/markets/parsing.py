@@ -18,6 +18,7 @@ from __future__ import annotations
 import logging
 import math
 from dataclasses import dataclass
+from datetime import date, datetime
 from typing import Any
 
 from nba_kalshi.markets.kalshi_client import NBA_PROP_SERIES
@@ -127,9 +128,11 @@ def parse_market(raw: dict[str, Any]) -> PropMarket | None:
 def parse_event_ticker(event_ticker: str) -> tuple[date, str, str]:
     """'KXNBAPTS-26DEC19CHIDAL' -> (date(2026, 12, 19), 'CHI', 'DAL')"""
     try:
-        _, date_str, teams = event_ticker.split("-")
-        game_date = datetime.strptime(date_str, "%d%b%y").date()
-        home_team, away_team = teams[-6:-3], teams[-3:]
-        return game_date, home_team, away_team
-    except Exception as exc:
+        _, rest = event_ticker.split("-")
+        date_str = rest[0:7]
+        team_a = rest[7:10]
+        team_b = rest[10:13]
+        game_date = datetime.strptime(date_str, "%y%b%d").date()
+        return game_date, team_a, team_b
+    except ValueError as exc:
         raise ValueError(f"Cannot parse event_ticker {event_ticker!r}") from exc

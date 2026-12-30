@@ -26,8 +26,8 @@ Legend: ✅ done · 🔄 in progress · ⬜ not started
 - ⬜ Team game logs (pace, defensive rating) and schedule
 - ✅ Kalshi client: list NBA prop markets, parse ticker -> (player, stat, threshold)
 - ✅ **Kalshi price snapshot logger**: first snapshot 2026-12-21, 1,160 markets
-- ⬜ `parse_event_ticker` (exercise 3)
-- ⬜ Schedule snapshots automatically (Windows Task Scheduler)
+- ✅ `parse_event_ticker` with 2 tests (exercise 3, written by vid)
+- ✅ Automatic snapshots, six a day, via Windows Task Scheduler (`scripts/schedule_snapshots.ps1`), running since 2026-12-29
 
 ## Phase 2: Exploration and features ⬜
 - Exploratory analysis notebook: distributions of points / rebounds / assists

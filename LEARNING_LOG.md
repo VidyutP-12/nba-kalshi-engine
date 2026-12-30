@@ -4,6 +4,28 @@ One entry per development session. Newest at the top.
 
 ---
 
+## Session 3 (2026-12-29): event tickers and automatic snapshots
+
+### Concepts introduced
+- **String slicing**: `s[start:stop]` counts from 0 and leaves out `stop`; `.split("-")` cuts at a separator
+- **Date parsing**: `datetime.strptime(text, "%y%b%d")`; the format codes must match the order in the text
+- **Catching specific errors**: `except ValueError`, not `except Exception`, so real bugs are not hidden
+- Testing that code fails correctly: `with pytest.raises(ValueError):`
+- **Task scheduling**: Windows runs `snapshot_kalshi.py` six times a day (`scripts/schedule_snapshots.ps1`)
+
+### Exercises
+- [x] Exercise 3: `parse_event_ticker()` + 2 tests (60 tests passing)
+- [ ] Which team in the ticker is home? Check against the game logs
+- [ ] Concept question: why do game logs upsert, but snapshots never overwrite?
+
+### Mistakes encountered
+- Unpacked 3 names from a split that gives 2 pieces. Lesson: print the intermediate value first.
+- `"%d%b%y"` read 26DEC19 as 26 December 2019 with no error. Lesson: code that runs can still be wrong, so test the value.
+- Missing `datetime` import was hidden by `except Exception`.
+- pytest said 58, not 60: the new tests were not in the test file yet. Lesson: check the "collected" count.
+
+---
+
 ## Session 2 (2026-12-21): Phase 1, data ingestion
 
 ### Concepts introduced
