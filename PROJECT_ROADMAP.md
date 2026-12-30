@@ -85,6 +85,15 @@ Still to come:
 - ✅ Dashboard: one HTML page, rebuilt by every snapshot (`scripts/build_dashboard.py`). No Streamlit, so there is no server to keep running
 - ⬜ Update the README once there are 100+ scored games against Kalshi
 
+## Live desk 🔄
+- ✅ In-game model trained on four seasons of play-by-play (`scripts/train_live_model.py`)
+- ✅ Win chances for teams, and a test of buying underdogs early (`scripts/test_underdogs.py`)
+- ✅ Combos across games at similar times, up to $5
+- ✅ One live page with alerts and positions to watch (`scripts/live.py`)
+- ✅ Kalshi's fee checked: the standard fee applies to NBA props and to combos
+- ⬜ Score 100 live games against Kalshi's prices
+- ⬜ Phone alerts, if a free way works well
+
 ## Phase 9: Extensions ⬜
 - More stats (3PM, steals, blocks, PRA, double/triple-doubles), daily automation,
   notifications, C++ inference, CPU/GPU/FPGA benchmarking

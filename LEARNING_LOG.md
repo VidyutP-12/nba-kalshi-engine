@@ -36,6 +36,8 @@ One entry per development session. Newest at the top.
 - **Choose, then confirm**: pick features on some seasons, then check the final choice once on a season you did not use to choose
 - **Shrinkage**: early in a season, mix in last season, because a few games are mostly luck
 - **Winner's curse**: picking the biggest gaps out of hundreds also picks our biggest mistakes, so the value we see is too good on average
+- **Hot hand**: after a hot half, players do only slightly better than usual; most of the streak was luck
+- **Fair price**: at a fair price, buying at 13 cents reaches 50 cents at most about 1 time in 4 (13 / 50)
 - **Calibration chart**: what we said against how often it happened; a perfect model sits on the diagonal
 - **Margin of error**: a change smaller than its margin could be noise
 - **As-of data**: when testing on the past, use only what was published by that moment (`players_ruled_out(..., as_of)`)

@@ -183,14 +183,14 @@ SCHEDULE_COLUMNS: tuple[str, ...] = (
 )
 
 
-def connect(db_path: Path | str) -> sqlite3.Connection:
+def connect(db_path: Path | str, **options) -> sqlite3.Connection:
     """Open (or create) the database and make sure the schema exists.
 
     Pass ``":memory:"`` for a temporary in-memory database (used in tests).
     """
     if db_path != ":memory:":
         Path(db_path).parent.mkdir(parents=True, exist_ok=True)
-    conn = sqlite3.connect(db_path)
+    conn = sqlite3.connect(db_path, **options)
     conn.row_factory = sqlite3.Row  # rows behave like dicts: row["pts"]
     conn.executescript(SCHEMA)
     return conn

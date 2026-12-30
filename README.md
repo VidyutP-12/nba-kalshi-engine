@@ -55,6 +55,28 @@ underestimates big games.
 
 ![Variance of points compared with Poisson and with this model](docs/images/spread.png)
 
+## Live desk
+
+`python scripts/live.py` follows tonight's games and opens one page with picks, combos and alerts.
+It refreshes about every 20 seconds while it runs. It only informs: it cannot place trades and has
+no access to a Kalshi account.
+
+- **In-game model.** Gradient-boosted trees predict the rest of each player's game from the clock,
+  score, minutes, fouls and what he has done so far. They learned from 4,920 games of play-by-play.
+  On a season they had not seen, their error (Poisson deviance) was 9% lower than "pregame average
+  times time left" for points, 8% for rebounds and 6% for assists.
+- **Combos** use picks from different games that start within 45 minutes of each other, with the
+  highest price worth paying for a $5 stake.
+- **Watch it** follows a position and says when selling beats holding.
+
+What the play-by-play says about common beliefs:
+
+| Belief | What the data shows |
+|---|---|
+| A hot first half means a hot second half | Barely. Players 8 to 12 points above their usual pace scored 0.4 points more than normal after half-time |
+| Starters sit in blowouts | Strongly. Starters up or down 25+ after three quarters scored about 1.4 points in the fourth instead of 4.4 |
+| Underdogs often get close enough to sell | Often, but not yet proven profitable. See `scripts/test_underdogs.py` |
+
 ## What I learned from testing
 
 | Idea | Result |
@@ -80,7 +102,8 @@ underestimates big games.
 
 - Only a few games have saved market prices so far.
 - Player props on Kalshi are new, and often few contracts are on offer at the listed price.
-- Kalshi's fee multiplier for these markets still needs checking.
+- Live scores arrive 10 to 30 seconds late, so some live gaps to Kalshi are just old data.
+- The in-game model has not been scored against live Kalshi prices yet.
 - The model does not know about minutes limits or news outside the injury report.
 - Earlier model choices looked at 2026-27 results, so the backtest is slightly optimistic.
 
@@ -100,6 +123,7 @@ python scripts/ingest_injuries.py --since 2026-10-20
 python scripts/backtest.py              # the results table above
 python scripts/snapshot_kalshi.py       # prices, injuries and tonight's forecasts
 python scripts/build_dashboard.py       # opens the dashboard
+python scripts/live.py                  # the live desk, during games
 ```
 
 `scripts/schedule_snapshots.ps1` makes Windows take the snapshots by itself. Raw data is

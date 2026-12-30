@@ -15,6 +15,7 @@ import pandas as pd
 
 from nba_kalshi.data.nba_stats import season_for_date
 from nba_kalshi.features.builder import STATS, add_upcoming_games, build_features, load_tables
+from nba_kalshi.features.minutes import expected_minutes
 from nba_kalshi.markets.names import name_key
 from nba_kalshi.markets.parsing import parse_event_ticker
 from nba_kalshi.models.stat_model import StatModel, feature_columns
@@ -58,6 +59,34 @@ def missing_results(conn: sqlite3.Connection, today: str) -> int:
     ).fetchone()[0]
 
 
+@dataclass(frozen=True)
+class Pregame:
+    means: dict[tuple[str, str, str], tuple[StatModel, float, int]]  # (stat, game, name key) -> (model, mean, player_id)
+    table: pd.DataFrame  # one row of features per player, with his expected_minutes
+    teams: pd.DataFrame  # the team game logs behind it
+
+
+def pregame_forecasts(conn: sqlite3.Connection, games: list[dict], today: str, ruled_out: set[int]) -> Pregame:
+    """What we expect of every player in ``games`` (all on ``today``), using only earlier games."""
+    players, teams = (t[t["game_date"] < today] for t in load_tables(conn))
+    reports = {g["game_id"]: ruled_out for g in games}
+    table = build_features(*add_upcoming_games(players, teams, games), reports)
+    train = training_rows(table, today)
+    upcoming = table[
+        table["game_id"].isin(reports) & (table["games_before"] >= MIN_GAMES) & ~table["player_id"].isin(ruled_out)
+    ].copy()
+    upcoming["expected_minutes"] = expected_minutes(train, upcoming)
+    means = {}
+    for stat in STATS:
+        model = StatModel.fit(stat, train)
+        rows = upcoming.dropna(subset=feature_columns(stat))
+        for mean, game_id, player_id, name in zip(
+            model.predict_mean(rows), rows["game_id"], rows["player_id"], rows["player_name"]
+        ):
+            means[stat, game_id, name_key(name)] = (model, float(mean), int(player_id))
+    return Pregame(means, upcoming, teams)
+
+
 def forecast_markets(conn: sqlite3.Connection, now: datetime) -> Forecasts:
     """Forecast every market in the last snapshot taken by ``now`` (an Eastern time)."""
     today, as_of = now.date().isoformat(), now.strftime("%Y-%m-%dT%H:%M")
@@ -74,23 +103,8 @@ def forecast_markets(conn: sqlite3.Connection, now: datetime) -> Forecasts:
     if not games or snapshot_ts is None:
         return Forecasts(games, [], unplayed, ruled_out is not None)
 
-    players, teams = (t[t["game_date"] < today] for t in load_tables(conn))
-    reports = {g["game_id"]: ruled_out or set() for g in games}
-    table = build_features(*add_upcoming_games(players, teams, games), reports)
-    train = training_rows(table, today)
-    upcoming = table[
-        table["game_id"].isin(reports)
-        & (table["games_before"] >= MIN_GAMES)
-        & ~table["player_id"].isin(ruled_out or set())
-    ]
-    means = {}  # (stat, game, player) -> (model, mean, player_id)
-    for stat in STATS:
-        model = StatModel.fit(stat, train)
-        rows = upcoming.dropna(subset=feature_columns(stat))
-        for mean, game_id, player_id, name in zip(
-            model.predict_mean(rows), rows["game_id"], rows["player_id"], rows["player_name"]
-        ):
-            means[stat, game_id, name_key(name)] = (model, float(mean), int(player_id))
+    pregame = pregame_forecasts(conn, games, today, ruled_out or set())
+    means, upcoming = pregame.means, pregame.table
 
     game_ids = {(g["away_abbr"], g["home_abbr"]): g["game_id"] for g in games}
     forecasts = []
