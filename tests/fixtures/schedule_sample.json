@@ -1,0 +1,71 @@
+{
+ "leagueSchedule": {
+  "seasonYear": "2026-27",
+  "leagueId": "00",
+  "gameDates": [
+   {
+    "gameDate": "10/05/2026 00:00:00",
+    "games": [
+     {
+      "gameId": "0012600001",
+      "gameStatus": 3,
+      "gameDateEst": "2026-10-05T00:00:00Z",
+      "gameDateTimeUTC": "2026-10-05T23:00:00Z",
+      "homeTeam": {
+       "teamTricode": "AAA"
+      },
+      "awayTeam": {
+       "teamTricode": "BBB"
+      }
+     }
+    ]
+   },
+   {
+    "gameDate": "10/21/2026 00:00:00",
+    "games": [
+     {
+      "gameId": "0022600001",
+      "gameStatus": 3,
+      "gameDateEst": "2026-10-21T00:00:00Z",
+      "gameDateTimeUTC": "2026-10-22T00:00:00Z",
+      "homeTeam": {
+       "teamTricode": "AAA"
+      },
+      "awayTeam": {
+       "teamTricode": "BBB"
+      }
+     }
+    ]
+   },
+   {
+    "gameDate": "12/30/2026 00:00:00",
+    "games": [
+     {
+      "gameId": "0022600450",
+      "gameStatus": 1,
+      "gameDateEst": "2026-12-30T00:00:00Z",
+      "gameDateTimeUTC": "2026-12-31T00:30:00Z",
+      "homeTeam": {
+       "teamTricode": "CCC"
+      },
+      "awayTeam": {
+       "teamTricode": "AAA"
+      }
+     },
+     {
+      "gameId": "0022601230",
+      "gameStatus": 1,
+      "gameDateEst": "2026-12-30T00:00:00Z",
+      "gameDateTimeUTC": "2026-12-31T03:00:00Z",
+      "homeTeam": {
+       "teamTricode": null
+      },
+      "awayTeam": {
+       "teamTricode": null
+      }
+     }
+    ]
+   }
+  ]
+ }
+}

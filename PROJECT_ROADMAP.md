@@ -23,7 +23,8 @@ Legend: ✅ done · 🔄 in progress · ⬜ not started
 - ✅ nba_api downloader with caching, retry, and polite rate limiting (`scripts/ingest_nba.py`)
 - ✅ Ingested 2025-26 and 2026-27 player game logs (35,983 rows)
 - ✅ `player_recent_games` query helper with leakage test (exercise 2, written by vid)
-- ⬜ Team game logs (pace, defensive rating) and schedule
+- ✅ Team game logs (3,422 rows) and schedule, both seasons, ingested 2026-12-29
+- 🔄 `estimate_possessions` (exercise 4), then pace and defensive rating
 - ✅ Kalshi client: list NBA prop markets, parse ticker -> (player, stat, threshold)
 - ✅ **Kalshi price snapshot logger**: first snapshot 2026-12-21, 1,160 markets
 - ✅ `parse_event_ticker` with 2 tests (exercise 3, written by vid)

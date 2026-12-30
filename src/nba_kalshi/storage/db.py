@@ -86,6 +86,52 @@ CREATE TABLE IF NOT EXISTS kalshi_market_snapshots (
 );
 
 CREATE INDEX IF NOT EXISTS idx_kms_event ON kalshi_market_snapshots (event_ticker, snapshot_ts);
+
+-- One row per team per game: team totals, used for pace and defensive rating.
+CREATE TABLE IF NOT EXISTS team_game_logs (
+    team_id        INTEGER NOT NULL,
+    game_id        TEXT    NOT NULL,
+    season         TEXT    NOT NULL,
+    season_type    TEXT    NOT NULL,
+    game_date      TEXT    NOT NULL,
+    team_abbr      TEXT    NOT NULL,
+    opponent_abbr  TEXT    NOT NULL,
+    is_home        INTEGER NOT NULL,
+    win            INTEGER,
+    minutes        REAL    NOT NULL,   -- player-minutes: 240 without overtime
+    pts            INTEGER NOT NULL,
+    fgm            INTEGER NOT NULL,
+    fga            INTEGER NOT NULL,
+    fg3m           INTEGER NOT NULL,
+    fg3a           INTEGER NOT NULL,
+    ftm            INTEGER NOT NULL,
+    fta            INTEGER NOT NULL,
+    oreb           INTEGER NOT NULL,
+    dreb           INTEGER NOT NULL,
+    reb            INTEGER NOT NULL,
+    ast            INTEGER NOT NULL,
+    stl            INTEGER NOT NULL,
+    blk            INTEGER NOT NULL,
+    tov            INTEGER NOT NULL,
+    pf             INTEGER NOT NULL,
+    PRIMARY KEY (team_id, game_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_tgl_team_date ON team_game_logs (team_abbr, game_date);
+
+-- One row per game, including games not played yet.
+CREATE TABLE IF NOT EXISTS schedule (
+    game_id        TEXT    PRIMARY KEY,
+    season         TEXT    NOT NULL,
+    game_type      TEXT    NOT NULL,   -- 'Regular Season', 'Playoffs', 'Play-In', 'NBA Cup Final'
+    game_date      TEXT    NOT NULL,   -- US Eastern date
+    tipoff_utc     TEXT,
+    home_abbr      TEXT    NOT NULL,
+    away_abbr      TEXT    NOT NULL,
+    status         INTEGER NOT NULL    -- 1 = scheduled, 2 = live, 3 = final
+);
+
+CREATE INDEX IF NOT EXISTS idx_schedule_date ON schedule (game_date);
 """
 
 # Column order used when inserting. Must match the keys of each row dict.
@@ -94,6 +140,17 @@ GAME_LOG_COLUMNS: tuple[str, ...] = (
     "team_id", "team_abbr", "opponent_abbr", "is_home", "win", "minutes",
     "pts", "reb", "ast", "oreb", "dreb", "fg3m", "stl", "blk", "tov", "pf",
     "fgm", "fga", "ftm", "fta", "plus_minus",
+)
+
+TEAM_LOG_COLUMNS: tuple[str, ...] = (
+    "team_id", "game_id", "season", "season_type", "game_date", "team_abbr",
+    "opponent_abbr", "is_home", "win", "minutes", "pts", "fgm", "fga", "fg3m",
+    "fg3a", "ftm", "fta", "oreb", "dreb", "reb", "ast", "stl", "blk", "tov", "pf",
+)
+
+SCHEDULE_COLUMNS: tuple[str, ...] = (
+    "game_id", "season", "game_type", "game_date", "tipoff_utc",
+    "home_abbr", "away_abbr", "status",
 )
 
 
@@ -110,26 +167,44 @@ def connect(db_path: Path | str) -> sqlite3.Connection:
     return conn
 
 
-def upsert_player_game_logs(conn: sqlite3.Connection, rows: Iterable[Mapping[str, object]]) -> int:
-    """Insert rows, or update them if (player_id, game_id) already exists.
+def _upsert(
+    conn: sqlite3.Connection,
+    table: str,
+    columns: tuple[str, ...],
+    key: tuple[str, ...],
+    rows: Iterable[Mapping[str, object]],
+) -> int:
+    """Insert rows, or update them if a row with the same ``key`` already exists.
 
-    Returns:
-        Number of rows written.
+    ``table`` and the column names always come from constants in this file,
+    never from user input, so building them into the SQL string is safe.
     """
-    placeholders = ", ".join("?" for _ in GAME_LOG_COLUMNS)
-    updates = ", ".join(
-        f"{col} = excluded.{col}" for col in GAME_LOG_COLUMNS if col not in ("player_id", "game_id")
-    )
+    updates = ", ".join(f"{col} = excluded.{col}" for col in columns if col not in key)
     sql = (
-        f"INSERT INTO player_game_logs ({', '.join(GAME_LOG_COLUMNS)}) "
-        f"VALUES ({placeholders}) "
-        f"ON CONFLICT (player_id, game_id) DO UPDATE SET {updates}"
+        f"INSERT INTO {table} ({', '.join(columns)}) "
+        f"VALUES ({', '.join('?' for _ in columns)}) "
+        f"ON CONFLICT ({', '.join(key)}) DO UPDATE SET {updates}"
     )
-    values = [tuple(row[col] for col in GAME_LOG_COLUMNS) for row in rows]
+    values = [tuple(row[col] for col in columns) for row in rows]
     with conn:  # a transaction: all rows are saved, or none are
         conn.executemany(sql, values)
-    logger.info("Upserted %d player-game rows", len(values))
+    logger.info("Upserted %d rows into %s", len(values), table)
     return len(values)
+
+
+def upsert_player_game_logs(conn: sqlite3.Connection, rows: Iterable[Mapping[str, object]]) -> int:
+    """Save player game rows. Returns the number of rows written."""
+    return _upsert(conn, "player_game_logs", GAME_LOG_COLUMNS, ("player_id", "game_id"), rows)
+
+
+def upsert_team_game_logs(conn: sqlite3.Connection, rows: Iterable[Mapping[str, object]]) -> int:
+    """Save team game rows. Returns the number of rows written."""
+    return _upsert(conn, "team_game_logs", TEAM_LOG_COLUMNS, ("team_id", "game_id"), rows)
+
+
+def upsert_schedule(conn: sqlite3.Connection, rows: Iterable[Mapping[str, object]]) -> int:
+    """Save scheduled games. A postponed game keeps its id, so its date is updated."""
+    return _upsert(conn, "schedule", SCHEDULE_COLUMNS, ("game_id",), rows)
 
 
 SNAPSHOT_COLUMNS: tuple[str, ...] = (

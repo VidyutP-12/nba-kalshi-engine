@@ -1,4 +1,4 @@
-"""Download NBA player game logs into the local SQLite database.
+"""Download NBA player game logs, team game logs and the schedule into the local SQLite database.
 
 Usage (from the project root, venv active):
     python scripts/ingest_nba.py                          # current + previous season
@@ -18,9 +18,21 @@ import sys
 from datetime import date
 
 from nba_kalshi.config import load_settings
-from nba_kalshi.data.nba_stats import load_season_game_logs, parse_game_logs, season_for_date
+from nba_kalshi.data.nba_stats import (
+    load_season_game_logs,
+    parse_game_logs,
+    parse_team_game_logs,
+    season_for_date,
+)
+from nba_kalshi.data.schedule import load_season_schedule, parse_schedule
 from nba_kalshi.logging_setup import configure_logging
-from nba_kalshi.storage.db import connect, count_rows, upsert_player_game_logs
+from nba_kalshi.storage.db import (
+    connect,
+    count_rows,
+    upsert_player_game_logs,
+    upsert_schedule,
+    upsert_team_game_logs,
+)
 
 logger = logging.getLogger("ingest_nba")
 
@@ -47,26 +59,43 @@ def main(argv: list[str] | None = None) -> int:
     season_types = ["Regular Season", "Playoffs"] if args.playoffs else ["Regular Season"]
     conn = connect(settings.db_path)
 
+    # Each log type has its own parser and its own table.
+    log_types = {
+        "player": (parse_game_logs, upsert_player_game_logs),
+        "team": (parse_team_game_logs, upsert_team_game_logs),
+    }
+
     failures = 0
     for season in seasons:
         for season_type in season_types:
-            try:
-                raw = load_season_game_logs(
-                    season,
-                    season_type,
-                    settings.raw_cache_dir,
-                    delay_seconds=settings.nba_request_delay_seconds,
-                    refresh=args.refresh,
-                )
-            except Exception:
-                logger.exception("Failed to load %s %s", season, season_type)
-                failures += 1
-                continue
-            rows = parse_game_logs(raw, season, season_type)
-            upsert_player_game_logs(conn, rows)
-            logger.info("%s now has %d rows in the database", season, count_rows(conn, season))
+            for log_type, (parse, save) in log_types.items():
+                try:
+                    raw = load_season_game_logs(
+                        season,
+                        season_type,
+                        settings.raw_cache_dir,
+                        delay_seconds=settings.nba_request_delay_seconds,
+                        refresh=args.refresh,
+                        log_type=log_type,
+                    )
+                    save(conn, parse(raw, season, season_type))
+                except Exception:
+                    logger.exception("Failed to load %s %s %s logs", season, season_type, log_type)
+                    failures += 1
+        try:
+            raw = load_season_schedule(
+                season,
+                settings.raw_cache_dir,
+                delay_seconds=settings.nba_request_delay_seconds,
+                refresh=args.refresh,
+            )
+            upsert_schedule(conn, parse_schedule(raw, season))
+        except Exception:
+            logger.exception("Failed to load %s schedule", season)
+            failures += 1
+        logger.info("%s now has %d player rows in the database", season, count_rows(conn, season))
 
-    logger.info("Done. Database: %s (%d total rows)", settings.db_path, count_rows(conn))
+    logger.info("Done. Database: %s (%d player rows)", settings.db_path, count_rows(conn))
     conn.close()
     return 1 if failures else 0
 
