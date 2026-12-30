@@ -34,13 +34,14 @@ def score_weight(actual: list, predicted: dict, weight: float) -> float:
 
 def find_best_weight(actual: list, predicted: dict) -> float:
     """Try every weight in WEIGHTS and return the one with the smallest average miss."""
-    best_weight = None
+    best_weight = WEIGHTS[0]
     best_miss = float("inf")  # infinity: any real score beats it
     for weight in WEIGHTS:
         miss = score_weight(actual, predicted, weight)
         print(f"  weight {weight:.1f}   average miss {miss:.3f}")
-        # Exercise 9: if this miss is smaller than best_miss,
-        # update best_miss AND best_weight. (3 lines)
+        if miss < best_miss:
+            best_miss = miss
+            best_weight = weight
     return best_weight
 
 
@@ -60,9 +61,6 @@ def main(argv: list[str] | None = None) -> int:
 
     print(f"Choosing the weight on {TRAIN_SEASON} ({args.stat}):")
     weight = find_best_weight(*data[TRAIN_SEASON])
-    if weight is None:
-        print("\nfind_best_weight returned None. Finish exercise 9 first.")
-        return 1
     print(f"Best weight: {weight}")
 
     actual, predicted = data[TEST_SEASON]

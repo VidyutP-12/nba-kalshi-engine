@@ -1,4 +1,4 @@
-# Feature catalog (planned)
+# Feature catalog
 
 Every feature is computed **as of** the morning of the game, from games
 strictly before it. Each feature must earn its place: we add it, measure
@@ -10,8 +10,8 @@ Status: ⬜ planned · 🔄 building · ✅ validated · ❌ tested, no value
 ## A. Player form (Phase 2)
 | Feature | Why it might help | Status |
 |---|---|---|
-| Rolling mean of stat and minutes: last 5 / 10 / 20 games | Recent role and form | ⬜ |
-| Exponentially weighted mean (half-life ~10 games) | Smooth recency weighting instead of hard windows | ⬜ |
+| Rolling mean of stat and minutes: last 5 / 10 / 20 games | Recent role and form | ✅ |
+| Exponentially weighted mean (half-life ~10 games) | Smooth recency weighting instead of hard windows | ✅ (half-life 8) |
 | Season-to-date and previous-season per-minute rates | Stable baseline; previous season weighted by roster continuity (D) | ⬜ |
 | Rolling standard deviation | Feeds the width of the predicted distribution | ⬜ |
 | Usage rate, shot attempts, free-throw attempts per minute | Opportunity drives points more than past points do | ⬜ |
@@ -28,7 +28,7 @@ Status: ⬜ planned · 🔄 building · ✅ validated · ❌ tested, no value
 | Feature | Why it might help | Status |
 |---|---|---|
 | Player's rates **with vs without** each key teammate (on/off splits) | e.g. Dylan Harper's rebounds with vs without Wembanyama | ⬜ |
-| Usage / rebound / assist share **vacated** by tonight's absent teammates | When a high-usage teammate sits, that opportunity goes somewhere | ⬜ |
+| Usage / rebound / assist share **vacated** by tonight's absent teammates | When a high-usage teammate sits, that opportunity goes somewhere | ✅ points (helps in both test splits); rebounds and assists unclear. `missing_*` columns |
 | Rebound competition: summed rebound rate of expected teammates in the rotation | Rebounds are a shared, limited resource | ⬜ |
 | Primary ball-handler present? (for assists) | Assist opportunities depend on who runs the offense | ⬜ |
 
@@ -43,12 +43,12 @@ Status: ⬜ planned · 🔄 building · ✅ validated · ❌ tested, no value
 ## E. Opponent and game context
 | Feature | Why it might help | Status |
 |---|---|---|
-| Opponent defensive rating, pace (rolling, as of date) | Fewer possessions = fewer counting stats | ⬜ |
+| Opponent defensive rating, pace (rolling, as of date) | Fewer possessions = fewer counting stats | 🔄 small gain in one split, none in the other |
 | Opponent stats allowed **by position** | Much larger sample than player-vs-team history | ⬜ |
 | Projected game pace (both teams) | | ⬜ |
 | Point spread and game total from Kalshi's own `KXNBASPREAD` / `KXNBATOTAL` markets | Free market estimate of blowout risk (starters sit in 4th quarter) and scoring environment | ⬜ |
-| Rest days, back-to-back, games in last 7 days, travel | Fatigue, load management | ⬜ |
-| Home vs away | Small but measurable | ⬜ |
+| Rest days, back-to-back, games in last 7 days, travel | Fatigue, load management | ❌ rest days / back-to-back: no clear gain so far; travel and load not built |
+| Home vs away | Small but measurable | ❌ no clear gain so far |
 | Injury report status (questionable, returning from injury -> minutes cap) | Minutes uncertainty | ⬜ (Phase 6) |
 
 ## F. Opportunity / tracking stats (nba_api tracking endpoints)

@@ -23,6 +23,15 @@ One entry per development session. Newest at the top.
 - **Possessions** = FGA + 0.44 x FTA - OREB + TOV; **defensive rating** = points allowed per 100 opponent possessions
 - Per-possession numbers let us compare fast and slow teams fairly
 
+### Statistics and ML
+- **Poisson** assumes variance = mean; **dispersion index** = variance / mean (points are about 3)
+- **Mean absolute error**; **regression to the mean**: hot streaks are part real, part luck
+- **Train/test split**: choose settings on one season, score them on another
+- **Margin of error**: a change smaller than its margin could be noise
+
+### More exercises
+- [x] Exercises 5-8: `dispersion_index`, `recent_average`, `mean_absolute_error`, `blended_average`, each with a test
+
 ### Mistakes encountered
 - Unpacked 3 names from a split that gives 2 pieces. Lesson: print the intermediate value first.
 - `"%d%b%y"` read 26DEC19 as 26 December 2019 with no error. Lesson: code that runs can still be wrong, so test the value.

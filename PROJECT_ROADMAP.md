@@ -34,13 +34,13 @@ Legend: ✅ done · 🔄 in progress · ⬜ not started
 - ✅ Distribution charts (`scripts/plot_player.py`): points are overdispersed (variance about 3x the mean), so plain Poisson does not fit
 - ✅ `dispersion_index`, `recent_average`, `mean_absolute_error` with tests (exercises 5-7, written by vid)
 - ✅ First walk-forward comparison of averages (`scripts/compare_windows.py`)
-- ⬜ Blend recent and season averages (exercise 8)
+- ✅ `blended_average` (exercise 8, written by vid) and best-weight search (`scripts/tune_weight.py`)
+- ✅ Point-in-time feature table with a leakage test (`features/builder.py`)
+- ✅ Feature test on two train/test splits (`scripts/evaluate_features.py`): missing teammates help points the most
 
 Still to come:
 - Exploratory analysis notebook: distributions of points / rebounds / assists
-- Point-in-time rolling features (last 5/10/20, season, EWMA), minutes, usage
-- Rest days, back-to-backs, home/away, opponent pace and defensive rating
-- Leakage tests; feature documentation (`docs/FEATURES.md`)
+- Usage rate and shot attempts; head-to-head and position matchups (`docs/FEATURES.md`)
 
 ## Phase 3: Statistical baselines ⬜
 - Rolling-average predictor, minutes x per-minute-rate predictor

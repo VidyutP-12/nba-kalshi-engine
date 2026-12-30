@@ -1,0 +1,143 @@
+"""Build the model's input table: one row per player per game.
+
+THE RULE: a row may only use information from before that game. Everything
+here follows the same two steps, in this order:
+    1. ``shift(1)``: move each player's numbers down one row, so game 10 sees
+       games 1-9 and never its own result.
+    2. average what is left.
+Forgetting step 1 is data leakage. ``tests/test_builder.py`` checks this by
+changing future games and confirming that earlier rows do not move.
+
+pandas in one paragraph
+    A DataFrame is a table in memory. ``df["pts"]`` is a column, and math on
+    a column applies to every row at once. ``groupby("player_id")`` runs a
+    calculation separately for each player, like GROUP BY in SQL.
+"""
+
+from __future__ import annotations
+
+import sqlite3
+
+import pandas as pd
+
+STATS = ("pts", "reb", "ast")
+WINDOWS = (5, 10, 20)
+REGULAR_MINUTES = 15
+RECENT_TEAM_GAMES = 10
+HALF_LIFE = 8  # in the decayed average, a game counts half as much 8 games later
+
+
+def load_tables(conn: sqlite3.Connection) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Read player and team game logs, oldest first."""
+    players = pd.read_sql_query("SELECT * FROM player_game_logs ORDER BY game_date, game_id, player_id", conn)
+    teams = pd.read_sql_query("SELECT * FROM team_game_logs ORDER BY game_date, game_id, team_id", conn)
+    return players, teams
+
+
+def _past_mean(df: pd.DataFrame, keys: list[str], column: str) -> pd.Series:
+    """Average of a column over each group's earlier rows only."""
+    grouped = df.groupby(keys)[column]
+    games_before = grouped.cumcount()
+    # Running total minus this game's own value = total of the earlier games.
+    return (grouped.cumsum() - df[column]) / games_before.where(games_before > 0)
+
+
+def team_context(teams: pd.DataFrame) -> pd.DataFrame:
+    """Each team's pace and defense going INTO each game.
+
+    Returns game_id, team_id, pace and def_rating. Both are divided by the league
+    average so far, so 1.05 means "5% more than a typical team".
+    """
+    t = teams.copy()
+    t["poss"] = t["fga"] + 0.44 * t["fta"] - t["oreb"] + t["tov"]
+    other = t[["game_id", "team_id", "pts", "poss"]].rename(
+        columns={"team_id": "opp_id", "pts": "opp_pts", "poss": "opp_poss"}
+    )
+    t = t.merge(other, on="game_id")
+    t = t[t["team_id"] != t["opp_id"]].sort_values(["game_date", "game_id", "team_id"])
+    # Possessions per 48 minutes, so overtime games do not look fast.
+    t["game_pace"] = (t["poss"] + t["opp_poss"]) / 2 * 240 / t["minutes"]
+    t["game_def"] = 100 * t["opp_pts"] / t["opp_poss"]
+
+    keys = ["season", "team_id"]
+    # League average from days strictly before this one.
+    daily = t.groupby(["season", "game_date"])[["game_pace", "game_def"]].agg(["sum", "count"])
+    totals = daily.groupby("season").cumsum().groupby("season").shift(1)
+    league = pd.DataFrame(
+        {
+            "league_pace": totals["game_pace"]["sum"] / totals["game_pace"]["count"],
+            "league_def": totals["game_def"]["sum"] / totals["game_def"]["count"],
+        }
+    ).reset_index()
+    t = t.merge(league, on=["season", "game_date"], how="left")
+    t["pace"] = _past_mean(t, keys, "game_pace") / t["league_pace"]
+    t["def_rating"] = _past_mean(t, keys, "game_def") / t["league_def"]
+    return t[["game_id", "team_id", "opp_id", "pace", "def_rating"]]
+
+
+def missing_teammates(df: pd.DataFrame) -> pd.DataFrame:
+    """What each team is missing from regular players who are not playing in a game.
+
+    A regular averages at least REGULAR_MINUTES and played for this team in its
+    last RECENT_TEAM_GAMES games. ``missing_pts`` adds up the season averages
+    of the regulars who are out, so 40 means "40 points a game are sitting out".
+
+    Caution: this looks at who actually played, which is public only shortly
+    before tip-off. Live predictions must use the injury report instead.
+    """
+    rows = []
+    for (_, team_id), team in df.groupby(["season", "team_id"]):
+        regulars: dict[int, tuple] = {}  # player_id -> (game number last played, his averages)
+        for number, (game_id, game) in enumerate(team.groupby("game_id", sort=False)):
+            playing = set(game["player_id"])
+            out = [
+                averages
+                for player_id, (last_played, minutes, averages) in regulars.items()
+                if player_id not in playing
+                and number - last_played <= RECENT_TEAM_GAMES
+                and minutes >= REGULAR_MINUTES
+            ]
+            rows.append((game_id, team_id, *(sum(a[i] for a in out) for i in range(len(STATS)))))
+            columns = ["player_id", "minutes_season", *(f"{stat}_season" for stat in STATS)]
+            for player_id, minutes, *averages in game[columns].itertuples(index=False):
+                if minutes == minutes:  # False only for NaN, i.e. his first game
+                    regulars[player_id] = (number, minutes, averages)
+    return pd.DataFrame(rows, columns=["game_id", "team_id", *(f"missing_{stat}" for stat in STATS)])
+
+
+def build_features(players: pd.DataFrame, teams: pd.DataFrame) -> pd.DataFrame:
+    """One row per player per game: identifiers, features, and the actual results.
+
+    The actual results (pts, reb, ast, minutes) are what models try to
+    predict. They must never be used as inputs.
+    """
+    df = players.sort_values(["game_date", "game_id", "player_id"]).reset_index(drop=True)
+    keys = ["season", "player_id"]
+    grouped = df.groupby(keys)
+
+    df["games_before"] = grouped.cumcount()
+    group_columns = [df[key] for key in keys]
+    for stat in (*STATS, "minutes"):
+        df[f"{stat}_season"] = _past_mean(df, keys, stat)
+        past = grouped[stat].shift(1).groupby(group_columns)  # step 1, then average below
+        for n in WINDOWS:
+            df[f"{stat}_last{n}"] = past.rolling(n).mean().droplevel(keys)
+        df[f"{stat}_decay"] = past.ewm(halflife=HALF_LIFE).mean().droplevel(keys)
+    for stat in STATS:
+        # Total stat / total minutes. More stable than averaging each game's rate.
+        df[f"{stat}_per_min"] = df[f"{stat}_season"] / df["minutes_season"].where(df["minutes_season"] > 0)
+
+    days = pd.to_datetime(df["game_date"])
+    df["rest_days"] = (days - days.groupby([df["season"], df["player_id"]]).shift(1)).dt.days
+    df["back_to_back"] = (df["rest_days"] == 1).astype(int)
+
+    context = team_context(teams)
+    own = context.rename(columns={"pace": "team_pace"})[["game_id", "team_id", "opp_id", "team_pace"]]
+    opponent = context.drop(columns="opp_id").rename(
+        columns={"team_id": "opp_id", "pace": "opp_pace", "def_rating": "opp_def"}
+    )
+    return (
+        df.merge(own, on=["game_id", "team_id"], how="left")
+        .merge(opponent, on=["game_id", "opp_id"], how="left")
+        .merge(missing_teammates(df), on=["game_id", "team_id"], how="left")
+    )
