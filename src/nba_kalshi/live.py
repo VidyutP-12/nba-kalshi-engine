@@ -108,6 +108,8 @@ class Desk:
                 found[key] = Player(self._names[player_id], player_id, game_id, {}, {}, line.minutes, line.fouls, line.gained, lead)
             row = features(getattr(line, stat), mean, expected, line.minutes, line.gained, line.fouls, line.fga, line.ftm,
                            lead, side * self.margin(game_id), left)
+            if stat in line.disputed:
+                continue  # the number may be wrong, so wait until it settles
             found[key].now[stat] = getattr(line, stat)
             found[key].rest[stat] = float(self.models[stat].expected_rest(row)[0])
         return found
@@ -233,7 +235,7 @@ class Desk:
             home_won = game["home_score"] > game["away_score"]
             return (home_won == (market["player_name"] == game["home"])) if over else None
         line = states[market["game_id"]].players.get(name_key(market["player_name"]))
-        if line is None:
+        if line is None or market["stat"] in line.disputed:
             return None  # if he never plays, Kalshi settles at a fair price
         if getattr(line, market["stat"]) >= market["threshold"]:
             return True

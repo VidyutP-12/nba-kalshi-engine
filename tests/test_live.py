@@ -158,6 +158,14 @@ class TestDesk:
         assert not make_desk().update(NOW, board(), state(now=2800.0), [prop(0.5, 0.52)], [])["rows"]
         assert not make_desk().update(NOW, board(), state(gained=None), [prop(0.5, 0.52)], [])["rows"]  # just started watching
 
+    def test_disputed_numbers_are_not_used(self):
+        desk, checking = make_desk(), state(25)
+        desk.watch("YES", [("P25", "YES")], 0.30, ["G1"])
+        desk.update(NOW, board(), state(), [prop(0.5, 0.52)], [])
+        checking["G1"].players[name_key("Star Man")].disputed = frozenset({"pts"})
+        result = desk.update(NOW, board(), checking, [prop(0.5, 0.52, threshold=30)], [])
+        assert not result["rows"] and result["tracked"][0]["advice"] != "Won."
+
     def test_tracked_position(self):
         desk, fair = make_desk(), self.fair()
         desk.watch("YES", [("P25", "YES")], 0.30, ["G1"])
@@ -207,11 +215,12 @@ class TestFeed:
     def test_reads_scores_and_players(self):
         kalshi, feed = self.make()
         kalshi.play(2, "6:00", 14, home=40, away=35)
+        kalshi.details["player_stats"]["u1"]["disputed_stats"] = ["assists", "points_rebounds_assists"]
         [game], states = feed.read()
         assert (game["status"], game["text"], game["home"], game["home_score"]) == (2, "Q2 6:00", "DAL", 40)
         players = states["G1"].players
         assert states["G1"].now == 1080 and list(players) == [name_key("Star Man")]  # one has no market, one has not played
-        assert players[name_key("Star Man")] == BoxLine(14, 8, 3, 1, 6, 2, 0, None)  # fouls left out means none
+        assert players[name_key("Star Man")] == BoxLine(14, 8, 3, 1, 6, 2, 0, None, frozenset({"ast"}))  # fouls left out means none
 
     def test_remembers_who_has_been_playing(self):
         kalshi, feed = self.make()

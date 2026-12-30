@@ -18,6 +18,7 @@ from nba_kalshi.models.live_model import WATCH
 
 logger = logging.getLogger(__name__)
 RECENT = 360  # a run is the change in the lead over the last 6 minutes of game time
+STAT_NAMES = {"points": "pts", "rebounds": "reb", "assists": "ast"}
 FINISHED = {"closed", "complete", "finished", "final"}
 
 
@@ -33,6 +34,7 @@ class BoxLine:
     ftm: int = 0
     fouls: int = 0
     gained: int | None = None  # minutes added lately, or None if we were not watching yet
+    disputed: frozenset[str] = frozenset()  # stats Kalshi says are being checked
 
 
 @dataclass
@@ -52,7 +54,8 @@ def read_line(stats: dict[str, Any]) -> BoxLine:
     """Kalshi leaves out numbers that are zero for some players."""
     number = lambda key: int(stats.get(key) or 0)
     return BoxLine(number("minutes"), number("points"), number("rebounds"), number("assists"),
-                   number("field_goals_attempted"), number("free_throws_made"), number("personal_fouls"))
+                   number("field_goals_attempted"), number("free_throws_made"), number("personal_fouls"),
+                   disputed=frozenset(STAT_NAMES[s] for s in stats.get("disputed_stats") or [] if s in STAT_NAMES))
 
 
 def look_back(past: list[tuple], seconds: float) -> tuple | None:
@@ -106,7 +109,7 @@ class KalshiFeed:
             status = 3 if d.get("status") in FINISHED or d.get("widget_status") == "finished" else 2 if period else 1
             home, away = int(d.get("home_points") or 0), int(d.get("away_points") or 0)
             quarter = f"Q{period}" if period <= 4 else f"OT{period - 4}"
-            text = {1: "Not started", 2: f"{quarter} {clock}", 3: "Final"}[status]
+            text = {1: "Not started", 2: "Halftime" if d.get("status") == "halftime" else f"{quarter} {clock}", 3: "Final"}[status]
             scores.append(dict(game_id=game["game_id"], status=status, text=text, home=game["home_abbr"], away=game["away_abbr"],
                                home_score=home, away_score=away))
             if status == 1 or (status == 2 and d.get("live_data_delayed")):
