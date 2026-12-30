@@ -30,7 +30,13 @@ Legend: ✅ done · 🔄 in progress · ⬜ not started
 - ✅ `parse_event_ticker` with 2 tests (exercise 3, written by vid)
 - ✅ Automatic snapshots, six a day, via Windows Task Scheduler (`scripts/schedule_snapshots.ps1`), running since 2026-12-29
 
-## Phase 2: Exploration and features ⬜
+## Phase 2: Exploration and features 🔄
+- ✅ Distribution charts (`scripts/plot_player.py`): points are overdispersed (variance about 3x the mean), so plain Poisson does not fit
+- ✅ `dispersion_index`, `recent_average`, `mean_absolute_error` with tests (exercises 5-7, written by vid)
+- ✅ First walk-forward comparison of averages (`scripts/compare_windows.py`)
+- ⬜ Blend recent and season averages (exercise 8)
+
+Still to come:
 - Exploratory analysis notebook: distributions of points / rebounds / assists
 - Point-in-time rolling features (last 5/10/20, season, EWMA), minutes, usage
 - Rest days, back-to-backs, home/away, opponent pace and defensive rating
