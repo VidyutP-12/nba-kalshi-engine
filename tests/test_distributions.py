@@ -4,6 +4,7 @@ import math
 
 import pytest
 
+from nba_kalshi.models.distributions import dispersion_index
 from nba_kalshi.models.distributions import poisson_pmf
 
 
@@ -18,3 +19,6 @@ def test_poisson_probabilities_add_up_to_one():
 
 def test_poisson_mean_is_the_mean():
     assert sum(k * poisson_pmf(k, 6.5) for k in range(60)) == pytest.approx(6.5)
+
+def test_dispersion_index():
+    assert dispersion_index([0, 4, 8]) == pytest.approx(4.0)

@@ -24,4 +24,4 @@ def dispersion_index(values: list[int]) -> float:
 
     Example: [2, 4, 6] has mean 4 and sample variance 4 -> 1.0
     """
-    raise NotImplementedError("Exercise 5: use statistics.variance(values) and statistics.mean(values)")
+    return statistics.variance(values) / statistics.mean(values)
