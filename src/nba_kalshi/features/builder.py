@@ -34,6 +34,42 @@ def load_tables(conn: sqlite3.Connection) -> tuple[pd.DataFrame, pd.DataFrame]:
     return players, teams
 
 
+def add_upcoming_games(
+    players: pd.DataFrame, teams: pd.DataFrame, games: list[dict]
+) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Append placeholder rows for games not played yet, so they get features too.
+
+    Each game needs game_id, season, game_date, home_abbr and away_abbr. All games
+    must be on one date, later than every played game. A team's players are those
+    whose latest game was for that team, within its last RECENT_TEAM_GAMES games.
+    The results in these rows are dummies. No feature reads its own row's
+    result, so the dummies have no effect.
+    """
+    new_players, new_teams = [], []
+    latest = players.sort_values(["game_date", "game_id"]).groupby("player_id").tail(1)
+    for game in games:
+        for abbr, opponent, is_home in (
+            (game["home_abbr"], game["away_abbr"], 1), (game["away_abbr"], game["home_abbr"], 0)
+        ):
+            past = teams[(teams["team_abbr"] == abbr) & (teams["season"] == game["season"])]
+            if past.empty:
+                continue
+            recent = past.sort_values("game_date").tail(RECENT_TEAM_GAMES)["game_id"]
+            shared = dict(game_id=game["game_id"], season=game["season"], game_date=game["game_date"],
+                          team_id=int(past["team_id"].iloc[0]), team_abbr=abbr, opponent_abbr=opponent,
+                          is_home=is_home)
+            new_teams.append(dict(shared, minutes=240.0, pts=0, fga=1, fta=0, oreb=0, tov=0))
+            roster = latest[(latest["team_id"] == shared["team_id"]) & latest["game_id"].isin(recent)]
+            for player in roster[["player_id", "player_name"]].to_dict("records"):
+                new_players.append(dict(shared, **player, minutes=0.0, pts=0, reb=0, ast=0))
+    if not new_players:
+        return players, teams
+    return (
+        pd.concat([players, pd.DataFrame(new_players)], ignore_index=True),
+        pd.concat([teams, pd.DataFrame(new_teams)], ignore_index=True),
+    )
+
+
 def _past_mean(df: pd.DataFrame, keys: list[str], column: str) -> pd.Series:
     """Average of a column over each group's earlier rows only."""
     grouped = df.groupby(keys)[column]
@@ -75,25 +111,29 @@ def team_context(teams: pd.DataFrame) -> pd.DataFrame:
     return t[["game_id", "team_id", "opp_id", "pace", "def_rating"]]
 
 
-def missing_teammates(df: pd.DataFrame) -> pd.DataFrame:
+def missing_teammates(df: pd.DataFrame, ruled_out: dict[str, set[int]] | None = None) -> pd.DataFrame:
     """What each team is missing from regular players who are not playing in a game.
 
     A regular averages at least REGULAR_MINUTES and played for this team in its
     last RECENT_TEAM_GAMES games. ``missing_pts`` adds up the season averages
     of the regulars who are out, so 40 means "40 points a game are sitting out".
 
-    Caution: this looks at who actually played, which is public only shortly
-    before tip-off. Live predictions must use the injury report instead.
+    ``ruled_out`` maps a game_id to the players the injury report had out.
+    For those games we use the report, which is what we would have known
+    live. For other games we fall back on who actually played, which is fine
+    for training but knows a little more than we would have before tip-off.
     """
+    ruled_out = ruled_out or {}
     rows = []
     for (_, team_id), team in df.groupby(["season", "team_id"]):
         regulars: dict[int, tuple] = {}  # player_id -> (game number last played, his averages)
         for number, (game_id, game) in enumerate(team.groupby("game_id", sort=False)):
             playing = set(game["player_id"])
+            reported = ruled_out.get(game_id)
             out = [
                 averages
                 for player_id, (last_played, minutes, averages) in regulars.items()
-                if player_id not in playing
+                if (player_id not in playing if reported is None else player_id in reported)
                 and number - last_played <= RECENT_TEAM_GAMES
                 and minutes >= REGULAR_MINUTES
             ]
@@ -105,7 +145,9 @@ def missing_teammates(df: pd.DataFrame) -> pd.DataFrame:
     return pd.DataFrame(rows, columns=["game_id", "team_id", *(f"missing_{stat}" for stat in STATS)])
 
 
-def build_features(players: pd.DataFrame, teams: pd.DataFrame) -> pd.DataFrame:
+def build_features(
+    players: pd.DataFrame, teams: pd.DataFrame, ruled_out: dict[str, set[int]] | None = None
+) -> pd.DataFrame:
     """One row per player per game: identifiers, features, and the actual results.
 
     The actual results (pts, reb, ast, minutes) are what models try to
@@ -136,8 +178,16 @@ def build_features(players: pd.DataFrame, teams: pd.DataFrame) -> pd.DataFrame:
     opponent = context.drop(columns="opp_id").rename(
         columns={"team_id": "opp_id", "pace": "opp_pace", "def_rating": "opp_def"}
     )
-    return (
+    table = (
         df.merge(own, on=["game_id", "team_id"], how="left")
         .merge(opponent, on=["game_id", "opp_id"], how="left")
-        .merge(missing_teammates(df), on=["game_id", "team_id"], how="left")
+        .merge(missing_teammates(df, ruled_out), on=["game_id", "team_id"], how="left")
     )
+    # A player's averages already include games where a teammate was out. What is
+    # new tonight is how much MORE (or less) is missing than in his recent games.
+    grouped = table.groupby(keys)
+    for stat in STATS:
+        past = grouped[f"missing_{stat}"].shift(1).groupby([table[key] for key in keys])
+        usual = past.ewm(halflife=HALF_LIFE).mean().droplevel(keys)
+        table[f"extra_missing_{stat}"] = table[f"missing_{stat}"] - usual
+    return table

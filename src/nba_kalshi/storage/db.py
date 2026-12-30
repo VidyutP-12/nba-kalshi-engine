@@ -132,6 +132,16 @@ CREATE TABLE IF NOT EXISTS schedule (
 );
 
 CREATE INDEX IF NOT EXISTS idx_schedule_date ON schedule (game_date);
+
+-- What the official injury report said at a given time.
+CREATE TABLE IF NOT EXISTS injury_reports (
+    report_time    TEXT    NOT NULL,   -- US Eastern, 'YYYY-MM-DDTHH:MM'
+    game_date      TEXT    NOT NULL,
+    player_id      INTEGER NOT NULL,
+    player_name    TEXT    NOT NULL,
+    status         TEXT    NOT NULL,   -- out, doubtful, questionable, probable or available
+    PRIMARY KEY (game_date, player_id, report_time)
+);
 """
 
 # Column order used when inserting. Must match the keys of each row dict.
@@ -200,6 +210,33 @@ def upsert_player_game_logs(conn: sqlite3.Connection, rows: Iterable[Mapping[str
 def upsert_team_game_logs(conn: sqlite3.Connection, rows: Iterable[Mapping[str, object]]) -> int:
     """Save team game rows. Returns the number of rows written."""
     return _upsert(conn, "team_game_logs", TEAM_LOG_COLUMNS, ("team_id", "game_id"), rows)
+
+
+def save_injury_report(conn: sqlite3.Connection, report_time: str, rows: Iterable[Mapping[str, object]]) -> int:
+    """Save one parsed report. Returns the number of players in it."""
+    columns = ("report_time", "game_date", "player_id", "player_name", "status")
+    stamped = [{**row, "report_time": report_time} for row in rows]
+    return _upsert(conn, "injury_reports", columns, ("game_date", "player_id", "report_time"), stamped)
+
+
+def players_ruled_out(conn: sqlite3.Connection, game_date: str, as_of: str) -> set[int] | None:
+    """Players listed as out or doubtful for a date, from the last report by ``as_of``.
+
+    ``as_of`` is Eastern time, 'YYYY-MM-DDTHH:MM'. Later reports are ignored,
+    so asking about the past never uses news from after that moment.
+    Returns None if no report covered that date yet.
+    """
+    rows = conn.execute(
+        """
+        SELECT player_id, status FROM injury_reports
+        WHERE game_date = ? AND report_time = (
+            SELECT MAX(report_time) FROM injury_reports WHERE game_date = ? AND report_time <= ?)
+        """,
+        (game_date, game_date, as_of),
+    ).fetchall()
+    if not rows:
+        return None
+    return {row["player_id"] for row in rows if row["status"] in ("out", "doubtful")}
 
 
 def upsert_schedule(conn: sqlite3.Connection, rows: Iterable[Mapping[str, object]]) -> int:

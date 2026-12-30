@@ -3,7 +3,7 @@
 import pandas as pd
 import pytest
 
-from nba_kalshi.features.builder import STATS, build_features
+from nba_kalshi.features.builder import STATS, add_upcoming_games, build_features
 
 RESULTS = ["pts", "reb", "ast", "minutes", "win"]  # what happened in the game itself
 
@@ -91,3 +91,33 @@ def test_missing_teammate_is_counted_only_when_out(league):
     assert features.loc[9, "missing_pts"] == 0
     assert features.loc[10, "missing_pts"] == pytest.approx(23, abs=2)  # his average so far
     assert features.loc[11, "missing_pts"] == 0
+
+
+def test_upcoming_game_gets_the_same_features_as_once_it_is_played(league):
+    """Hide the last game, add it back as 'upcoming', and compare with the real thing."""
+    players, teams = (t.copy() for t in league)
+    names = {1: "AAA", 2: "BBB"}
+    for t in (players, teams):
+        t["team_abbr"] = t["team_id"].map(names)
+        t["opponent_abbr"] = t["team_id"].map({1: "BBB", 2: "AAA"})
+    players["player_name"] = players["player_id"].astype(str)
+    last = players["game_id"].max()
+    game = dict(game_id=last, season="2026-27", game_date=players["game_date"].max(), home_abbr="AAA", away_abbr="BBB")
+
+    real = build_features(players, teams)
+    upcoming = build_features(
+        *add_upcoming_games(players[players["game_id"] < last], teams[teams["game_id"] < last], [game]))
+    features = [c for c in real if c not in league[0].columns and c not in ("team_abbr", "opponent_abbr", "player_name")]
+    pick = lambda t: t[t["game_id"] == last].sort_values("player_id")[["player_id", "is_home", *features]].reset_index(drop=True)
+    assert len(pick(upcoming)) == 6
+    pd.testing.assert_frame_equal(pick(upcoming), pick(real), check_dtype=False)
+
+
+def test_extra_missing_compares_with_recent_games(league):
+    """A teammate who sits out is news at first, and less so as his absence continues."""
+    players, teams = league
+    out = (players["player_id"] == 12) & (players["game_id"] >= "G015")
+    row = one_player(build_features(players[~out], teams), 10)
+    assert row.loc[14, "extra_missing_pts"] == 0
+    assert row.loc[15, "extra_missing_pts"] > 15
+    assert 0 < row.loc[20, "extra_missing_pts"] < row.loc[15, "extra_missing_pts"]

@@ -47,7 +47,11 @@ Still to come:
 - ✅ Poisson vs negative binomial on unseen 2026-27 games (`scripts/evaluate_probabilities.py`): negative binomial clearly better for points, about equal for rebounds and assists
 - ✅ Brier score and calibration table
 - ✅ First comparison with Kalshi prices (`scripts/compare_with_market.py`): 10 games from Dec 21, too few to judge
-- ⬜ Injury report: who is out tonight (moved up from Phase 6, because missing teammates was the most useful feature)
+- ✅ Injury report: who is out, as known at any past moment (`data/injury_report.py`, `scripts/ingest_injuries.py`); saved with every price snapshot
+- ✅ Forecasts for tonight next to Kalshi prices (`scripts/predict_tonight.py`)
+- ✅ Spread fitted as variance = a + b x mean, instead of one r for everyone (stars had far too much spread)
+- ✅ Absences measured against what is usual for the player (`extra_missing_*`)
+- ❌ Tried a separate minutes model: predicted minutes a little better, but did not improve the probabilities, so not used
 - ⬜ Minutes x per-minute-rate model
 
 ## Phase 4: Backtesting ⬜
@@ -61,7 +65,6 @@ Still to come:
 - Must beat Phase 3 baselines out of sample, or we keep the baseline
 
 ## Phase 6: Game context ⬜
-- Official injury report parser; teammate-availability features
 - Starter vs bench, role changes after trades/injuries
 
 ## Phase 7: Recommendation engine ⬜

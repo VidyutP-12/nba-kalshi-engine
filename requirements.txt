@@ -3,6 +3,8 @@ requests>=2.32        # HTTP client for the Kalshi REST API
 nba_api>=1.12         # Python client for stats.nba.com (also installs pandas + numpy)
 python-dotenv>=1.0    # Loads settings from a local .env file (never committed)
 matplotlib>=3.9       # Charts
+pypdf>=5.0            # Reads the injury report PDFs
+tzdata                # Time zones (Windows does not ship them)
 
 # Development dependencies
 pytest>=8.0           # Unit testing

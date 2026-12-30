@@ -30,11 +30,13 @@ class TestNegativeBinomial:
 def test_model_recovers_mean_and_spread():
     rng = np.random.default_rng(0)
     x = rng.uniform(10, 30, 20_000)
-    r = 8.0
-    train = pd.DataFrame({"x": x, "pts": rng.negative_binomial(r, r / (r + x))})
+    p = 1 / 2.5  # this makes the variance 2.5 times the mean
+    train = pd.DataFrame({"x": x, "pts": rng.negative_binomial(x * p / (1 - p), p)})
     model = StatModel.fit("pts", train, ["x"])
     assert model.predict_mean(pd.DataFrame({"x": [20.0]}))[0] == pytest.approx(20, abs=0.5)
-    assert model.r == pytest.approx(r, rel=0.1)
+    a, b = model.variance_line
+    assert a + 20 * b == pytest.approx(50, rel=0.05)
+    assert model.r_at(20) == pytest.approx(20**2 / 30, rel=0.1)
 
 
 def test_brier_score():

@@ -5,3 +5,4 @@ def test_blended_average():
     season = 20
     weight = 0.2
     assert blended_average(recent, season, weight) == 22
+

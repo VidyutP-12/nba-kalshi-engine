@@ -8,6 +8,8 @@ probability:
     history    how often he reached it in his earlier games this season
     Poisson    our predicted mean, with a Poisson spread
     neg. bin.  the same mean, with a negative binomial spread
+
+Who is missing comes from the 5 PM injury report, where we have saved one.
 """
 
 from __future__ import annotations
@@ -21,7 +23,7 @@ from nba_kalshi.evaluation.metrics import brier_score, calibration_table
 from nba_kalshi.features.builder import build_features, load_tables
 from nba_kalshi.models.distributions import prob_at_least
 from nba_kalshi.models.stat_model import StatModel, feature_columns
-from nba_kalshi.storage.db import connect
+from nba_kalshi.storage.db import connect, players_ruled_out
 
 # Typical Kalshi thresholds.
 THRESHOLDS = {"pts": (10, 15, 20, 25, 30, 35), "reb": (4, 6, 8, 10, 12), "ast": (2, 4, 6, 8, 10)}
@@ -39,8 +41,17 @@ def earlier_results(table: pd.DataFrame, stat: str) -> pd.Series:
 
 def main() -> int:
     conn = connect(load_settings().db_path)
-    table = build_features(*load_tables(conn))
+    players, teams = load_tables(conn)
+    ruled_out = {}
+    games = players.loc[players["season"] == "2026-27", ["game_id", "game_date"]].drop_duplicates()
+    for game_id, day in games.itertuples(index=False):
+        reported = players_ruled_out(conn, day, f"{day}T17:00")
+        if reported is not None:
+            ruled_out[game_id] = reported
     conn.close()
+    print(f"Injury report used for {len(ruled_out)} of {len(games)} test games "
+          "(the rest use who actually played, which is hindsight)")
+    table = build_features(players, teams, ruled_out)
 
     for stat, thresholds in THRESHOLDS.items():
         table["earlier"] = earlier_results(table, stat)
@@ -58,8 +69,8 @@ def main() -> int:
                 predictions["neg. bin."].append(model.prob_at_least(k, mean))
                 outcomes.append(int(actual >= k))
 
-        spread = "none (Poisson)" if model.r is None else f"{model.r:.1f}"
-        print(f"\n{stat}: {len(test):,} games, {len(outcomes):,} yes/no questions, r = {spread}")
+        a, b = model.variance_line
+        print(f"\n{stat}: {len(test):,} games, {len(outcomes):,} yes/no questions, variance = {a:.1f} + {b:.2f} x mean")
         print("  Brier score (lower is better)")
         for name, values in predictions.items():
             print(f"    {name:<10} {brier_score(values, outcomes):.4f}")

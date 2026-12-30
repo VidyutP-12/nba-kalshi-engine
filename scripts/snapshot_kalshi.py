@@ -52,6 +52,15 @@ def main() -> int:
                 "none" if m.no_ask is None else f"{m.no_ask:.2f}", m.spread,
             )
 
+    # Save the injury report next to the prices, so we know what traders knew.
+    # A problem here must never cost us a price snapshot.
+    try:
+        from ingest_injuries import save_latest
+
+        save_latest(conn, settings)
+    except Exception:
+        logger.exception("Could not save the injury report")
+
     logger.info("Snapshot %s complete: %d markets saved", snapshot_ts, total)
     conn.close()
     return 0 if total else 1

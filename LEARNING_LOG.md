@@ -27,7 +27,10 @@ One entry per development session. Newest at the top.
 - **Poisson** assumes variance = mean; **dispersion index** = variance / mean (points are about 3)
 - **Mean absolute error**; **regression to the mean**: hot streaks are part real, part luck
 - **Train/test split**: choose settings on one season, score them on another
+- **Variance and mean**: one negative binomial r for everyone makes variance grow with the square of the mean; real points grow roughly in a straight line
+- **Keep it only if it helps**: the minutes model made the code bigger but not the forecasts better, so it was left out
 - **Margin of error**: a change smaller than its margin could be noise
+- **As-of data**: when testing on the past, use only what was published by that moment (`players_ruled_out(..., as_of)`)
 
 ### More exercises
 - [x] Exercises 5-8: `dispersion_index`, `recent_average`, `mean_absolute_error`, `blended_average`, each with a test
