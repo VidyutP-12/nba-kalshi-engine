@@ -54,10 +54,12 @@ Still to come:
 - ❌ Tried a separate minutes model: predicted minutes a little better, but did not improve the probabilities, so not used
 - ⬜ Minutes x per-minute-rate model
 
-## Phase 4: Backtesting ⬜
-- Walk-forward (chronological) evaluation over past seasons
-- Prediction log table: every prediction stored before the game, scored after
-- Baseline comparison report
+## Phase 4: Backtesting 🔄
+- ✅ Every snapshot saves our forecasts before tip-off (`predictions` table); they are never changed
+- ✅ Track record against Kalshi with a margin of error by game (`scripts/track_record.py`)
+- ✅ Walk-forward backtest, one week at a time (`scripts/backtest.py`): beats the player's own history for points, rebounds and assists
+- ✅ Replay of past snapshots (`scripts/compare_with_market.py`)
+- ⬜ Collect 100+ games of saved forecasts before judging the model against Kalshi
 
 ## Phase 5: Machine learning ⬜
 - Linear/Poisson regression, random forest, LightGBM

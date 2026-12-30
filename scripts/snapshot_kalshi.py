@@ -5,7 +5,9 @@ Usage (from the project root, venv active):
 
 Run it whenever you like (e.g. a few times a day, and shortly before games).
 Each run adds one timestamped row per market, building our own price
-history for evaluating the model against the market later.
+history. Then it fetches any missing game results and the injury report, and
+saves our forecasts for the games still to come, so that
+scripts/track_record.py can score them later.
 """
 
 from __future__ import annotations
@@ -14,13 +16,44 @@ import logging
 import sys
 from datetime import datetime, timezone
 
+import ingest_injuries
+import ingest_nba
 from nba_kalshi.config import load_settings
+from nba_kalshi.data.injury_report import EASTERN
+from nba_kalshi.data.nba_stats import season_for_date
+from nba_kalshi.forecasting import forecast_markets, missing_results
 from nba_kalshi.logging_setup import configure_logging
 from nba_kalshi.markets.kalshi_client import NBA_PROP_SERIES, KalshiClient
 from nba_kalshi.markets.parsing import parse_market
-from nba_kalshi.storage.db import connect, insert_market_snapshots
+from nba_kalshi.storage.db import connect, insert_market_snapshots, save_predictions
 
 logger = logging.getLogger("snapshot_kalshi")
+
+
+def update_results(conn, settings) -> None:
+    """Download game results, but only if some are missing."""
+    today = datetime.now(EASTERN).date()
+    missing = missing_results(conn, today.isoformat())
+    if missing:
+        logger.info("Results are missing for %d games. Downloading.", missing)
+        ingest_nba.main(["--seasons", season_for_date(today), "--refresh"])
+        configure_logging(settings.log_level, settings.data_dir / "logs" / "snapshot_kalshi.log")
+
+
+def update_injuries(conn, settings) -> None:
+    """Save the injury report next to the prices, so we know what traders knew."""
+    ingest_injuries.save_latest(conn, settings)
+
+
+def log_forecasts(conn, settings) -> None:
+    """Save our probabilities for the games that have not started."""
+    forecasts = forecast_markets(conn, datetime.now(EASTERN))
+    if not forecasts.games:
+        logger.info("No more games today, so no forecasts")
+    elif not forecasts.has_injury_report:
+        logger.warning("No injury report for today, so no forecasts")
+    else:
+        logger.info("Saved %d forecasts for %d games", save_predictions(conn, forecasts.rows), len(forecasts.games))
 
 
 def main() -> int:
@@ -52,14 +85,12 @@ def main() -> int:
                 "none" if m.no_ask is None else f"{m.no_ask:.2f}", m.spread,
             )
 
-    # Save the injury report next to the prices, so we know what traders knew.
-    # A problem here must never cost us a price snapshot.
-    try:
-        from ingest_injuries import save_latest
-
-        save_latest(conn, settings)
-    except Exception:
-        logger.exception("Could not save the injury report")
+    # The prices are safe now. A problem below must never cost us a snapshot.
+    for step in (update_results, update_injuries, log_forecasts):
+        try:
+            step(conn, settings)
+        except Exception:
+            logger.exception("%s failed", step.__name__)
 
     logger.info("Snapshot %s complete: %d markets saved", snapshot_ts, total)
     conn.close()

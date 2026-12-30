@@ -133,6 +133,25 @@ CREATE TABLE IF NOT EXISTS schedule (
 
 CREATE INDEX IF NOT EXISTS idx_schedule_date ON schedule (game_date);
 
+-- Our forecasts, saved before the games. Rows are never changed afterwards.
+CREATE TABLE IF NOT EXISTS predictions (
+    ticker         TEXT    NOT NULL,
+    snapshot_ts    TEXT    NOT NULL,   -- the price snapshot it was compared with
+    model_version  TEXT    NOT NULL,
+    created_at     TEXT    NOT NULL,   -- UTC
+    game_id        TEXT    NOT NULL,
+    player_id      INTEGER NOT NULL,
+    player_name    TEXT    NOT NULL,
+    stat           TEXT    NOT NULL,
+    threshold      INTEGER NOT NULL,
+    mean           REAL    NOT NULL,   -- e.g. 24.3 expected points
+    p_yes          REAL    NOT NULL,   -- our probability that stat >= threshold
+    yes_bid        REAL    NOT NULL,
+    yes_ask        REAL    NOT NULL,
+    no_ask         REAL,
+    PRIMARY KEY (ticker, snapshot_ts, model_version)
+);
+
 -- What the official injury report said at a given time.
 CREATE TABLE IF NOT EXISTS injury_reports (
     report_time    TEXT    NOT NULL,   -- US Eastern, 'YYYY-MM-DDTHH:MM'
@@ -217,6 +236,34 @@ def save_injury_report(conn: sqlite3.Connection, report_time: str, rows: Iterabl
     columns = ("report_time", "game_date", "player_id", "player_name", "status")
     stamped = [{**row, "report_time": report_time} for row in rows]
     return _upsert(conn, "injury_reports", columns, ("game_date", "player_id", "report_time"), stamped)
+
+
+PREDICTION_COLUMNS = (
+    "ticker", "snapshot_ts", "model_version", "created_at", "game_id", "player_id", "player_name",
+    "stat", "threshold", "mean", "p_yes", "yes_bid", "yes_ask", "no_ask",
+)
+
+
+def save_predictions(conn: sqlite3.Connection, rows: Iterable[Mapping[str, object]]) -> int:
+    """Save forecasts. An existing row is left as it was. Returns how many were new."""
+    sql = (
+        f"INSERT OR IGNORE INTO predictions ({', '.join(PREDICTION_COLUMNS)}) "
+        f"VALUES ({', '.join('?' for _ in PREDICTION_COLUMNS)})"
+    )
+    before = conn.total_changes
+    with conn:
+        conn.executemany(sql, [tuple(row[c] for c in PREDICTION_COLUMNS) for row in rows])
+    return conn.total_changes - before
+
+
+def last_predictions(conn: sqlite3.Connection, model_version: str) -> list[dict]:
+    """For every market, one model's last forecast made before tip-off."""
+    sql = """
+        SELECT p.*, s.game_date, MAX(p.created_at) FROM predictions p JOIN schedule s USING (game_id)
+        WHERE p.model_version = ? AND datetime(p.created_at) < datetime(s.tipoff_utc)
+        GROUP BY p.ticker ORDER BY s.game_date, p.ticker
+    """
+    return [dict(row) for row in conn.execute(sql, (model_version,))]
 
 
 def players_ruled_out(conn: sqlite3.Connection, game_date: str, as_of: str) -> set[int] | None:

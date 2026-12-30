@@ -29,6 +29,8 @@ One entry per development session. Newest at the top.
 - **Train/test split**: choose settings on one season, score them on another
 - **Variance and mean**: one negative binomial r for everyone makes variance grow with the square of the mean; real points grow roughly in a straight line
 - **Keep it only if it helps**: the minutes model made the code bigger but not the forecasts better, so it was left out
+- **Walk-forward backtest**: retrain each week on the past only, as in real use
+- **Bootstrap by game**: redraw whole games, not single bets, because bets on one game win and lose together
 - **Margin of error**: a change smaller than its margin could be noise
 - **As-of data**: when testing on the past, use only what was published by that moment (`players_ruled_out(..., as_of)`)
 
