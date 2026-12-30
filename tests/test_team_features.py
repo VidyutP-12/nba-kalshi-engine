@@ -9,3 +9,4 @@ def test_estimate_possessions():
 
 def test_defensive_rating():
     assert defensive_rating(opp_pts=110, opp_possessions=100) == pytest.approx(110)
+

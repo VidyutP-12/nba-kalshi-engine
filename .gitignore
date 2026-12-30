@@ -12,7 +12,8 @@ venv/
 .pytest_cache/
 
 # Data and generated artifacts (too large or licensed; rebuild locally)
-data/
+# The leading slash means "only at the project root", so src/nba_kalshi/data/ is kept.
+/data/
 *.sqlite
 *.db
 *.parquet

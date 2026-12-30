@@ -15,13 +15,19 @@ One entry per development session. Newest at the top.
 
 ### Exercises
 - [x] Exercise 3: `parse_event_ticker()` + 2 tests (60 tests passing)
-- [ ] Which team in the ticker is home? Check against the game logs
+- [x] Which team in the ticker is home? The second one: CHIDAL means CHI at DAL (checked on 11 games)
+- [x] Exercise 4: `estimate_possessions()` and `defensive_rating()` + 2 tests (70 tests passing)
 - [ ] Concept question: why do game logs upsert, but snapshots never overwrite?
+
+### Basketball statistics
+- **Possessions** = FGA + 0.44 x FTA - OREB + TOV; **defensive rating** = points allowed per 100 opponent possessions
+- Per-possession numbers let us compare fast and slow teams fairly
 
 ### Mistakes encountered
 - Unpacked 3 names from a split that gives 2 pieces. Lesson: print the intermediate value first.
 - `"%d%b%y"` read 26DEC19 as 26 December 2019 with no error. Lesson: code that runs can still be wrong, so test the value.
 - Missing `datetime` import was hidden by `except Exception`.
+- `data/` in `.gitignore` also matched `src/nba_kalshi/data/`, so that code was never pushed. Lesson: `/data/` matches only the project root. Check GitHub, not just `git push`.
 - pytest said 58, not 60: the new tests were not in the test file yet. Lesson: check the "collected" count.
 
 ---
