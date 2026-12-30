@@ -6,7 +6,7 @@ import pandas as pd
 import pytest
 
 from nba_kalshi.combos import MARGIN, build_combos, highest_price
-from nba_kalshi.data.live_feed import BoxLine, KalshiFeed, LiveGame
+from nba_kalshi.data.live_feed import BoxLine, KalshiFeed, LiveGame, read_line
 from nba_kalshi.data.play_by_play import Game, elapsed_seconds, replay
 from nba_kalshi.forecasting import Pregame
 from nba_kalshi.live import Desk
@@ -198,7 +198,8 @@ class FakeKalshi:
         return {"live_datas": [dict(milestone_id="M1", details=self.details)]}
 
     def play(self, period, clock, minutes, home=0, away=0, **more):
-        stats = {"u1": dict(minutes=minutes, points=8, rebounds=3, assists=1, field_goals_attempted=6, free_throws_made=2),
+        stats = {"u1": dict(minutes=minutes, points=8, rebounds=3, assists=1, field_goals_attempted=6,
+                              field_goals_made=3, three_points_made=0, free_throws_made=2),
                  "u2": dict(minutes=5, points=1), "u3": dict(minutes=0)}
         self.details = dict(period=period, period_remaining_time=clock, home_points=home, away_points=away,
                             status="inprogress", player_stats=stats) | more
@@ -221,6 +222,12 @@ class TestFeed:
         players = states["G1"].players
         assert states["G1"].now == 1080 and list(players) == [name_key("Star Man")]  # one has no market, one has not played
         assert players[name_key("Star Man")] == BoxLine(14, 8, 3, 1, 6, 2, 0, None, frozenset({"ast"}))  # fouls left out means none
+
+    def test_points_must_add_up(self):
+        fine = dict(minutes=9, points=7, field_goals_made=2, three_points_made=1, free_throws_made=2)
+        assert not read_line(fine).disputed
+        assert read_line(fine | dict(three_points_made=0)).disputed == {"pts"}
+        assert read_line(fine | dict(disputed_stats=["field_goals_made"])).disputed == {"pts"}
 
     def test_remembers_who_has_been_playing(self):
         kalshi, feed = self.make()

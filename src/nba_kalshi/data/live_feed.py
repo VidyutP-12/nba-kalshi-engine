@@ -18,7 +18,8 @@ from nba_kalshi.models.live_model import WATCH
 
 logger = logging.getLogger(__name__)
 RECENT = 360  # a run is the change in the lead over the last 6 minutes of game time
-STAT_NAMES = {"points": "pts", "rebounds": "reb", "assists": "ast"}
+STAT_NAMES = {"points": "pts", "field_goals_made": "pts", "three_points_made": "pts", "free_throws_made": "pts",
+              "rebounds": "reb", "assists": "ast"}
 FINISHED = {"closed", "complete", "finished", "final"}
 
 
@@ -34,7 +35,7 @@ class BoxLine:
     ftm: int = 0
     fouls: int = 0
     gained: int | None = None  # minutes added lately, or None if we were not watching yet
-    disputed: frozenset[str] = frozenset()  # stats Kalshi says are being checked
+    disputed: frozenset[str] = frozenset()  # stats that Kalshi is checking, or that do not add up
 
 
 @dataclass
@@ -53,9 +54,12 @@ def minutes_left(state: LiveGame) -> float:
 def read_line(stats: dict[str, Any]) -> BoxLine:
     """Kalshi leaves out numbers that are zero for some players."""
     number = lambda key: int(stats.get(key) or 0)
+    disputed = {STAT_NAMES[s] for s in stats.get("disputed_stats") or [] if s in STAT_NAMES}
+    if number("points") != 2 * number("field_goals_made") + number("three_points_made") + number("free_throws_made"):
+        disputed.add("pts")
     return BoxLine(number("minutes"), number("points"), number("rebounds"), number("assists"),
                    number("field_goals_attempted"), number("free_throws_made"), number("personal_fouls"),
-                   disputed=frozenset(STAT_NAMES[s] for s in stats.get("disputed_stats") or [] if s in STAT_NAMES))
+                   disputed=frozenset(disputed))
 
 
 def look_back(past: list[tuple], seconds: float) -> tuple | None:
