@@ -35,6 +35,7 @@ One entry per development session. Newest at the top.
 - **Significant is not the same as useful**: a gain can be real and still too small to matter
 - **Choose, then confirm**: pick features on some seasons, then check the final choice once on a season you did not use to choose
 - **Shrinkage**: early in a season, mix in last season, because a few games are mostly luck
+- **Winner's curse**: picking the biggest gaps out of hundreds also picks our biggest mistakes, so the value we see is too good on average
 - **Margin of error**: a change smaller than its margin could be noise
 - **As-of data**: when testing on the past, use only what was published by that moment (`players_ruled_out(..., as_of)`)
 

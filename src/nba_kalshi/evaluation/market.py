@@ -6,6 +6,7 @@ import sqlite3
 
 from nba_kalshi.evaluation.metrics import bootstrap_by_group, brier_score
 from nba_kalshi.markets.economics import best_side
+from nba_kalshi.recommend import PROVEN_GAMES, choose
 
 MIN_EV = 0.03  # dollars per contract, after fees
 
@@ -58,5 +59,26 @@ def print_report(scored: list[dict]) -> None:
         print(f"\nPaper bets with at least {MIN_EV * 100:.0f} cents expected value: {len(bets):,} contracts, "
               f"{sum(r['profit'] for r in bets):+.2f} dollars in total")
         print(f"  Average {average * 100:+.1f} cents each, 95% range {low * 100:+.1f} to {high * 100:+.1f}")
-    if len(games) < 100:
-        print(f"\nOnly {len(games)} games so far. Wait for 100 or more before believing any of this.")
+    print_pick_report(scored)
+    if len(games) < PROVEN_GAMES:
+        print(f"\nOnly {len(games)} games so far. Wait for {PROVEN_GAMES} or more before believing any of this.")
+
+
+def print_pick_report(scored: list[dict]) -> None:
+    """How the recommender's own picks did, and whether they were as good as it claimed.
+
+    Markets for players who sat out are not in ``scored``, so a pick that was refunded
+    may be replaced here by the next best one in that game.
+    """
+    picks, _ = choose(scored)
+    if not picks:
+        print("\nThe recommender would have picked nothing.")
+        return
+    profits = [(p.row["won"] if p.side.side == "YES" else 1 - p.row["won"]) - (p.side.p_win - p.side.expected_value)
+               for p in picks]
+    average, low, high = bootstrap_by_group(profits, [p.row["game_id"] for p in picks])
+    wins = sum(profit > 0 for profit in profits)
+    claimed = sum(p.side.expected_value for p in picks) / len(picks)
+    print(f"\nRecommender picks: {len(picks)}, {wins} won, {sum(profits):+.2f} dollars at one contract each")
+    print(f"  Expected {claimed * 100:+.1f} cents each, got {average * 100:+.1f} "
+          f"(95% range {low * 100:+.1f} to {high * 100:+.1f})")

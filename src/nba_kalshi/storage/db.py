@@ -238,6 +238,14 @@ def save_injury_report(conn: sqlite3.Connection, report_time: str, rows: Iterabl
     return _upsert(conn, "injury_reports", columns, ("game_date", "player_id", "report_time"), stamped)
 
 
+def player_statuses(conn: sqlite3.Connection, game_date: str, as_of: str) -> dict[int, str]:
+    """player_id -> latest injury status for a date, among reports by ``as_of`` (Eastern time)."""
+    rows = conn.execute(
+        "SELECT player_id, status, MAX(report_time) FROM injury_reports "
+        "WHERE game_date = ? AND report_time <= ? GROUP BY player_id", (game_date, as_of))
+    return {row["player_id"]: row["status"] for row in rows}
+
+
 PREDICTION_COLUMNS = (
     "ticker", "snapshot_ts", "model_version", "created_at", "game_id", "player_id", "player_name",
     "stat", "threshold", "mean", "p_yes", "yes_bid", "yes_ask", "no_ask",

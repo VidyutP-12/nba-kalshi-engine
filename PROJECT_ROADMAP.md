@@ -73,11 +73,12 @@ Still to come:
 - ❌ Player vs this opponent, newly traded, home, back-to-back: no useful gain
 - ⬜ Blowout risk from Kalshi's spread and total markets
 
-## Phase 7: Recommendation engine ⬜
-- Map markets to model probabilities; evaluate YES and NO at executable asks
-- Rank by EV, uncertainty, liquidity, spread; 2x / 3x / 5x buckets
-- Reasons and invalidating factors per recommendation; explicit "no opportunities"
-- Evaluate against logged Kalshi prices
+## Phase 7: Recommendation engine 🔄
+- ✅ Paper picks for YES and NO at the real ask, after fees (`scripts/recommend.py`); never places trades
+- ✅ Defences against the winner's curse: probability averaged with Kalshi's, very large gaps left out
+- ✅ Payout groups (2x / 3x / 5x), reasons, risks, and "no opportunities"
+- ✅ Picks scored in `scripts/track_record.py`, next to the value they claimed
+- ⬜ Fit how much to trust ourselves vs Kalshi (`OUR_WEIGHT`), once there are 100+ scored games
 
 ## Phase 8: Presentation ⬜
 - CLI daily report, then Streamlit dashboard

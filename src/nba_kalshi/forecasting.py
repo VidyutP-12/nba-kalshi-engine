@@ -8,7 +8,7 @@ never read.
 from __future__ import annotations
 
 import sqlite3
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date, datetime, timezone
 
 import pandas as pd
@@ -32,6 +32,7 @@ class Forecasts:
     rows: list[dict]  # one per market, ready for save_predictions
     unplayed: int  # recent games whose results we do not have yet
     has_injury_report: bool
+    facts: dict[tuple[str, int], dict] = field(default_factory=dict)  # (game_id, player_id) -> his features
 
 
 def training_rows(table: pd.DataFrame, before: str, seasons: int = 2) -> pd.DataFrame:
@@ -108,5 +109,7 @@ def forecast_markets(conn: sqlite3.Connection, now: datetime) -> Forecasts:
             game_id=game_id, player_id=player_id, player_name=m["player_name"], stat=m["stat"],
             threshold=m["threshold"], mean=mean, p_yes=model.prob_at_least(m["threshold"], mean),
             yes_bid=m["yes_bid"], yes_ask=m["yes_ask"], no_ask=m["no_ask"],
+            yes_bid_size=m["yes_bid_size"], yes_ask_size=m["yes_ask_size"],  # shown, but not saved with forecasts
         ))
-    return Forecasts(games, forecasts, unplayed, ruled_out is not None)
+    facts = {(row["game_id"], row["player_id"]): row for row in upcoming.to_dict("records")}
+    return Forecasts(games, forecasts, unplayed, ruled_out is not None, facts)

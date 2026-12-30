@@ -19,7 +19,7 @@ from datetime import datetime
 from nba_kalshi.config import load_settings
 from nba_kalshi.data.injury_report import EASTERN
 from nba_kalshi.forecasting import forecast_markets
-from nba_kalshi.storage.db import connect
+from nba_kalshi.storage.db import connect, player_statuses
 
 MAX_SPREAD = 0.10  # wider than this and the price tells us little
 
@@ -33,12 +33,7 @@ def main(argv: list[str] | None = None) -> int:
 
     conn = connect(load_settings().db_path)
     forecasts = forecast_markets(conn, now)
-    statuses = {  # player_id -> today's latest status
-        row["player_id"]: row["status"] for row in conn.execute(
-            "SELECT player_id, status, MAX(report_time) FROM injury_reports "
-            "WHERE game_date = ? AND report_time <= ? GROUP BY player_id",
-            (now.date().isoformat(), now.strftime("%Y-%m-%dT%H:%M")))
-    }
+    statuses = player_statuses(conn, now.date().isoformat(), now.strftime("%Y-%m-%dT%H:%M"))
     conn.close()
     if not forecasts.games:
         print("No more games today.")
