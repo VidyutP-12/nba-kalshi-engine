@@ -80,9 +80,10 @@ Still to come:
 - ✅ Picks scored in `scripts/track_record.py`, next to the value they claimed
 - ⬜ Fit how much to trust ourselves vs Kalshi (`OUR_WEIGHT`), once there are 100+ scored games
 
-## Phase 8: Presentation ⬜
-- CLI daily report, then Streamlit dashboard
-- README with honest evaluation results and limitations
+## Phase 8: Presentation 🔄
+- ✅ README with results, limitations and charts (`scripts/make_charts.py`)
+- ✅ Dashboard: one HTML page, rebuilt by every snapshot (`scripts/build_dashboard.py`). No Streamlit, so there is no server to keep running
+- ⬜ Update the README once there are 100+ scored games against Kalshi
 
 ## Phase 9: Extensions ⬜
 - More stats (3PM, steals, blocks, PRA, double/triple-doubles), daily automation,

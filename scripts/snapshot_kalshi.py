@@ -7,7 +7,7 @@ Run it whenever you like (e.g. a few times a day, and shortly before games).
 Each run adds one timestamped row per market, building our own price
 history. Then it fetches any missing game results and the injury report, and
 saves our forecasts for the games still to come, so that
-scripts/track_record.py can score them later.
+scripts/track_record.py can score them later, and rebuilds the dashboard.
 """
 
 from __future__ import annotations
@@ -16,6 +16,7 @@ import logging
 import sys
 from datetime import datetime, timezone
 
+import build_dashboard
 import ingest_injuries
 import ingest_nba
 from nba_kalshi.config import load_settings
@@ -56,6 +57,11 @@ def log_forecasts(conn, settings) -> None:
         logger.info("Saved %d forecasts for %d games", save_predictions(conn, forecasts.rows), len(forecasts.games))
 
 
+def update_dashboard(conn, settings) -> None:
+    """Rebuild the dashboard page with the new prices."""
+    build_dashboard.build(conn, datetime.now(EASTERN))
+
+
 def main() -> int:
     settings = load_settings()
     configure_logging(settings.log_level, settings.data_dir / "logs" / "snapshot_kalshi.log")
@@ -86,7 +92,7 @@ def main() -> int:
             )
 
     # The prices are safe now. A problem below must never cost us a snapshot.
-    for step in (update_results, update_injuries, log_forecasts):
+    for step in (update_results, update_injuries, log_forecasts, update_dashboard):
         try:
             step(conn, settings)
         except Exception:

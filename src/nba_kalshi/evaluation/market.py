@@ -6,7 +6,7 @@ import sqlite3
 
 from nba_kalshi.evaluation.metrics import bootstrap_by_group, brier_score
 from nba_kalshi.markets.economics import best_side
-from nba_kalshi.recommend import PROVEN_GAMES, choose
+from nba_kalshi.recommend import PROVEN_GAMES, Pick, choose
 
 MIN_EV = 0.03  # dollars per contract, after fees
 
@@ -37,21 +37,44 @@ def score(conn: sqlite3.Connection, forecasts: list[dict]) -> list[dict]:
     return scored
 
 
-def print_report(scored: list[dict]) -> None:
-    """Our Brier score next to Kalshi's, with the margin of error of the difference."""
-    games = {row["game_id"] for row in scored}
-    print(f"{len(scored):,} markets from {len(games)} games\n")
-    print("Brier score (lower is better). 'Difference' is ours minus Kalshi's: below zero means we were better.")
-    print(f"{'stat':<5} {'markets':>7} {'ours':>7} {'Kalshi':>7} {'difference':>11}   95% range")
+def summarize(scored: list[dict]) -> list[dict]:
+    """Our Brier score and Kalshi's for each stat, with the 95% range of the difference."""
+    lines = []
     for stat in ("pts", "reb", "ast", "all"):
         rows = [r for r in scored if stat in (r["stat"], "all")]
         if not rows:
             continue
         won = [r["won"] for r in rows]
-        ours, kalshi = brier_score([r["p_yes"] for r in rows], won), brier_score([r["market"] for r in rows], won)
         gaps = [(r["p_yes"] - r["won"]) ** 2 - (r["market"] - r["won"]) ** 2 for r in rows]
         difference, low, high = bootstrap_by_group(gaps, [r["game_id"] for r in rows])
-        print(f"{stat:<5} {len(rows):>7,} {ours:>7.4f} {kalshi:>7.4f} {difference:>+11.4f}   {low:+.4f} to {high:+.4f}")
+        lines.append(dict(
+            stat=stat, markets=len(rows), ours=brier_score([r["p_yes"] for r in rows], won),
+            kalshi=brier_score([r["market"] for r in rows], won), difference=difference, low=low, high=high))
+    return lines
+
+
+def score_picks(scored: list[dict]) -> list[tuple[Pick, float]]:
+    """What the recommender would have picked, each with its profit for one contract.
+
+    Markets for players who sat out are not in ``scored``, so a pick that was refunded
+    may be replaced here by the next best one in that game.
+    """
+    picks, _ = choose(scored)
+    return [
+        (p, (p.row["won"] if p.side.side == "YES" else 1 - p.row["won"]) - (p.side.p_win - p.side.expected_value))
+        for p in picks
+    ]
+
+
+def print_report(scored: list[dict]) -> None:
+    """Print how we did against Kalshi."""
+    games = {row["game_id"] for row in scored}
+    print(f"{len(scored):,} markets from {len(games)} games\n")
+    print("Brier score (lower is better). 'Difference' is ours minus Kalshi's: below zero means we were better.")
+    print(f"{'stat':<5} {'markets':>7} {'ours':>7} {'Kalshi':>7} {'difference':>11}   95% range")
+    for s in summarize(scored):
+        print(f"{s['stat']:<5} {s['markets']:>7,} {s['ours']:>7.4f} {s['kalshi']:>7.4f} {s['difference']:>+11.4f}   "
+              f"{s['low']:+.4f} to {s['high']:+.4f}")
 
     bets = [r for r in scored if r["profit"] is not None]
     if bets:
@@ -59,26 +82,17 @@ def print_report(scored: list[dict]) -> None:
         print(f"\nPaper bets with at least {MIN_EV * 100:.0f} cents expected value: {len(bets):,} contracts, "
               f"{sum(r['profit'] for r in bets):+.2f} dollars in total")
         print(f"  Average {average * 100:+.1f} cents each, 95% range {low * 100:+.1f} to {high * 100:+.1f}")
-    print_pick_report(scored)
+
+    picks = score_picks(scored)
+    if picks:
+        profits = [profit for _, profit in picks]
+        average, low, high = bootstrap_by_group(profits, [p.row["game_id"] for p, _ in picks])
+        claimed = sum(p.side.expected_value for p, _ in picks) / len(picks)
+        print(f"\nRecommender picks: {len(picks)}, {sum(p > 0 for p in profits)} won, "
+              f"{sum(profits):+.2f} dollars at one contract each")
+        print(f"  Expected {claimed * 100:+.1f} cents each, got {average * 100:+.1f} "
+              f"(95% range {low * 100:+.1f} to {high * 100:+.1f})")
+    else:
+        print("\nThe recommender would have picked nothing.")
     if len(games) < PROVEN_GAMES:
         print(f"\nOnly {len(games)} games so far. Wait for {PROVEN_GAMES} or more before believing any of this.")
-
-
-def print_pick_report(scored: list[dict]) -> None:
-    """How the recommender's own picks did, and whether they were as good as it claimed.
-
-    Markets for players who sat out are not in ``scored``, so a pick that was refunded
-    may be replaced here by the next best one in that game.
-    """
-    picks, _ = choose(scored)
-    if not picks:
-        print("\nThe recommender would have picked nothing.")
-        return
-    profits = [(p.row["won"] if p.side.side == "YES" else 1 - p.row["won"]) - (p.side.p_win - p.side.expected_value)
-               for p in picks]
-    average, low, high = bootstrap_by_group(profits, [p.row["game_id"] for p in picks])
-    wins = sum(profit > 0 for profit in profits)
-    claimed = sum(p.side.expected_value for p in picks) / len(picks)
-    print(f"\nRecommender picks: {len(picks)}, {wins} won, {sum(profits):+.2f} dollars at one contract each")
-    print(f"  Expected {claimed * 100:+.1f} cents each, got {average * 100:+.1f} "
-          f"(95% range {low * 100:+.1f} to {high * 100:+.1f})")

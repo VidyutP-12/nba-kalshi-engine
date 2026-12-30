@@ -1,49 +1,117 @@
-# NBA Player Prediction & Kalshi Market Analysis Engine
+# NBA player props vs Kalshi
 
-> **Status: early development (Phase 0).** No model results yet. Nothing in
-> this repository claims, or should be read as claiming, profitability.
+How likely is it that a player scores 25 or more tonight, and does the market agree?
 
-A Python system that estimates probabilities for NBA player stat outcomes
-(points, rebounds, assists to start) and compares them to prices on
-[Kalshi](https://kalshi.com) prediction markets, evaluating both YES and NO
-sides after fees and spreads. **It is recommendation-only and never places
-trades.**
+This project predicts full probability distributions for NBA points, rebounds and assists,
+and compares them with live prices on the [Kalshi](https://kalshi.com) prediction market.
+It saves every forecast before tip-off and scores it after the game.
 
-## Why this is interesting
+**It only makes paper picks and never places trades. I have not shown that it beats the
+market.** See [Results](#results).
 
-- Predicts full **probability distributions**, not just point estimates
-- Strict **point-in-time** features and walk-forward backtesting to avoid leakage
-- Measures **calibration** (Brier score, log loss, reliability diagrams), not just accuracy
-- Models real **contract economics**: executable asks, fees, spreads, liquidity
+![Dashboard with tonight's paper picks, reasons and risks](docs/images/dashboard.png)
 
-## Architecture
+## Results
 
-See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+Walk-forward backtest on the 2026-27 season through December 28, 2026. Each week, the model trains
+only on earlier games and then forecasts the week: 3,802 player games in 337 NBA games.
 
-## Data sources
+The Brier score is the average squared gap between the probability and what happened, so
+lower is better. The rival is the player's own hit rate so far this season.
 
-See [docs/DATA_SOURCES.md](docs/DATA_SOURCES.md). Raw data is not redistributed;
-it is downloaded locally and git-ignored.
+| Stat | This model | Player's own history | Difference (95% range) |
+|---|---|---|---|
+| Points | **0.1024** | 0.1076 | -0.0053 (-0.0063 to -0.0043) |
+| Rebounds | **0.1097** | 0.1161 | -0.0064 (-0.0076 to -0.0053) |
+| Assists | **0.0991** | 0.1046 | -0.0055 (-0.0066 to -0.0044) |
 
-## Getting started
+The probabilities can be taken at face value: things the model calls 70% likely happen
+about 70% of the time.
 
-Windows step-by-step: [docs/SETUP_WINDOWS.md](docs/SETUP_WINDOWS.md). Short version:
+![Calibration for points, rebounds and assists](docs/images/calibration.png)
 
-```bash
+**Against Kalshi, it is too early to say.** On the first 10 games with saved prices (1,092
+markets), the model scored 0.1542 and Kalshi 0.1548. The 95% range of the difference is
+-0.0060 to +0.0054, so that is a tie. It is also a replay of games I had already seen while building the
+model. The fair test is the log of forecasts saved before tip-off, which started on
+December 29, 2026. I will not draw conclusions before 100 games.
+
+## How it works
+
+1. **Collect.** Box scores and schedules from stats.nba.com, the NBA's official injury
+   report (a PDF every 15 minutes) and Kalshi prices go into SQLite. A scheduled task takes
+   price snapshots six times a day.
+2. **Build features** from earlier games only: recent form, minutes, shot attempts, last
+   season's level, pace, what the opponent allows, and which teammates are out.
+3. **Predict the mean** with a linear regression.
+4. **Predict the spread** with a negative binomial distribution, which gives P(25+ points)
+   or any other threshold.
+5. **Compare** with the price of YES and NO after fees, and list picks with reasons and risks.
+6. **Score** the saved forecasts after the games.
+
+The spread matters as much as the mean. A Poisson model assumes the variance equals the
+mean, but real scoring varies two to three times as much, so Poisson badly
+underestimates big games.
+
+![Variance of points compared with Poisson and with this model](docs/images/spread.png)
+
+## What I learned from testing
+
+| Idea | Result |
+|---|---|
+| Missing teammates, shot attempts, last season's average | Helped, so they are in the model |
+| One spread setting for every player | Wrong for stars, so variance is now a line in the mean |
+| A separate model for minutes | Better minutes, same probabilities, so left out |
+| LightGBM instead of the linear model | Slightly worse alone, under 0.4% better combined, so left out |
+| A player's history against tonight's opponent | No clear gain |
+| Home court and back-to-backs | No clear gain |
+
+## Avoiding fooling myself
+
+- **No leakage.** A test rewrites future games and checks that no earlier feature changes.
+- **Only what was known.** Past injury reports and prices are read as of a moment in time.
+- **Choose, then confirm.** The latest features were chosen on 2024-25 and 2025-26, then confirmed on 2026-27.
+- **Honest ranges.** Markets on one game win and lose together, so ranges come from
+  resampling whole games.
+- **The winner's curse.** The biggest gaps to the market are often the model's biggest
+  mistakes. Picks use the average of both probabilities, and very large gaps are skipped.
+
+## Limitations
+
+- Only a few games have saved market prices so far.
+- Player props on Kalshi are new, and often few contracts are on offer at the listed price.
+- Kalshi's fee multiplier for these markets still needs checking.
+- The model does not know about minutes limits or news outside the injury report.
+- Earlier model choices looked at 2026-27 results, so the backtest is slightly optimistic.
+
+## Run it yourself
+
+Needs Python 3.12 or newer. Step by step for Windows: [docs/SETUP_WINDOWS.md](docs/SETUP_WINDOWS.md).
+
+```powershell
 py -m venv .venv
 .venv\Scripts\Activate.ps1
 python -m pip install -r requirements.txt
 python -m pip install -e .
 python -m pytest
-python scripts/check_sources.py
+
+python scripts/ingest_nba.py --seasons 2024-25 2025-26 2026-27
+python scripts/ingest_injuries.py --since 2026-10-20
+python scripts/backtest.py              # the results table above
+python scripts/snapshot_kalshi.py       # prices, injuries and tonight's forecasts
+python scripts/build_dashboard.py       # opens the dashboard
 ```
 
-## Methodology, results, limitations
+`scripts/schedule_snapshots.ps1` makes Windows take the snapshots by itself. Raw data is
+downloaded to your computer and is not part of this repository.
 
-To be written as each phase is completed. See [PROJECT_ROADMAP.md](PROJECT_ROADMAP.md).
+## More
+
+[Architecture](docs/ARCHITECTURE.md) · [Data sources](docs/DATA_SOURCES.md) ·
+[Every feature tested](docs/FEATURES.md) · [Roadmap](PROJECT_ROADMAP.md) ·
+[Learning log](LEARNING_LOG.md)
 
 ## Disclaimer
 
-Educational project. Not financial advice. Prediction markets carry risk of
-total loss of the amount paid for a contract. Check Kalshi's eligibility rules
-for your age and state.
+A student project for learning. Not financial advice. You can lose everything you pay for a
+contract. Check Kalshi's rules for your age and state.
