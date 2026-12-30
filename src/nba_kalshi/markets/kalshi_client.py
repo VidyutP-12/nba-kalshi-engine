@@ -73,6 +73,10 @@ class KalshiClient:
                 self._sleep(backoff)
         raise AssertionError("unreachable")
 
+    def get_json(self, path: str, params: dict[str, Any] | None = None) -> dict[str, Any]:
+        """Any other public endpoint, such as live scores."""
+        return self._get(path, params)
+
     def iter_markets(self, series_ticker: str, status: str = "open") -> Iterator[dict[str, Any]]:
         """Yield every market in a series, following the pagination cursor.
 

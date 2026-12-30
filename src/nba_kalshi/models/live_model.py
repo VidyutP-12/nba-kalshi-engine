@@ -22,21 +22,26 @@ MODEL_FILE = Path(__file__).with_name("live_model.json")
 REGULATION_MINUTES = 48
 MIN_MINUTES = 10  # pregame expected minutes a player needs
 SMALLEST = 0.02
+WATCH = 120  # seconds of game time
 FEATURES = (
-    "minutes_left", "pregame", "pregame_left", "pregame_minutes", "minutes", "on_court", "extra_minutes",
-    "fouls", "lead", "abs_lead", "expected_margin", "above_expected", "so_far", "fga", "fta", "recent_points",
+    "minutes_left", "pregame", "pregame_left", "pregame_minutes", "minutes", "gained", "extra_minutes",
+    "fouls", "lead", "abs_lead", "expected_margin", "above_expected", "so_far", "fga", "ftm",
 )
 
 
-def features(stat_so_far, pregame, pregame_minutes, minutes, on_court, fouls, fga, fta, recent_points,
+def features(stat_so_far, pregame, pregame_minutes, minutes, gained, fouls, fga, ftm,
              lead, expected_margin, minutes_left) -> np.ndarray:
-    """One row per player, in FEATURES order. ``lead`` and ``expected_margin`` are for his own team."""
+    """One row per player, in FEATURES order. ``lead`` and ``expected_margin`` are for his own team.
+
+    ``minutes`` counts a started minute as a whole one, because Kalshi's live box score does.
+    ``gained`` is how many of them came in the last WATCH seconds: 0 means he has been on the bench.
+    """
     left = np.asarray(minutes_left, float)
     share = left / REGULATION_MINUTES
     columns = (
-        left, pregame, np.maximum(pregame * share, SMALLEST), pregame_minutes, minutes, on_court,
+        left, pregame, np.maximum(pregame * share, SMALLEST), pregame_minutes, minutes, gained,
         minutes - pregame_minutes * (1 - share), fouls, lead, np.abs(lead), expected_margin,
-        stat_so_far - pregame * minutes / np.maximum(pregame_minutes, 8), stat_so_far, fga, fta, recent_points,
+        stat_so_far - pregame * minutes / np.maximum(pregame_minutes, 8), stat_so_far, fga, ftm,
     )
     return np.column_stack(np.broadcast_arrays(*(np.atleast_1d(np.asarray(c, float)) for c in columns)))
 

@@ -1,28 +1,26 @@
-"""Follow a game play by play, and know every player's numbers at any moment.
+"""Replay old games event by event, to learn what every player's numbers were at any moment.
 
-The NBA's live feed and the old games we learn from use the same event format. This
-one class reads both, so the model sees exactly the same numbers live as it did in training.
+Only used to train and check the live model. Tonight's numbers come from live_feed.py.
 """
 
 from __future__ import annotations
 
 import re
 from collections.abc import Iterable, Iterator
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Any
 
 QUARTER, OVERTIME, REGULATION = 720, 300, 2880  # seconds
-RECENT = 360  # "lately" means the last 6 minutes of game time
 POINTS = {"2pt": 2, "3pt": 3, "freethrow": 1}
-_CLOCK = re.compile(r"PT(\d+)M([\d.]+)S")
+_CLOCK = re.compile(r"PT(\d+)M([\d.]+)S|(\d+):([\d.]+)")
 
 
 def elapsed_seconds(period: int, clock: str) -> float:
-    """Game time played so far: (2, 'PT06M00.00S') -> 1080 seconds."""
+    """Game time played so far: (2, 'PT06M00.00S') or (2, '6:00') -> 1080 seconds."""
     match = _CLOCK.fullmatch(clock)
     if not match:
         raise ValueError(f"Cannot read game clock {clock!r}")
-    left = int(match[1]) * 60 + float(match[2])
+    left = int(match[1] or match[3]) * 60 + float(match[2] or match[4])
     if period <= 4:
         return period * QUARTER - left
     return REGULATION + (period - 4) * OVERTIME - left
@@ -37,9 +35,8 @@ class PlayerLine:
     reb: int = 0
     ast: int = 0
     fga: int = 0
-    fta: int = 0
+    ftm: int = 0
     fouls: int = 0
-    scoring: list[tuple[float, int]] = field(default_factory=list)  # (when, points)
 
 
 class Game:
@@ -49,26 +46,14 @@ class Game:
         self.players: dict[int, PlayerLine] = {}
         self.now = 0.0
         self.home = self.away = 0
-        self.scores: list[tuple[float, int]] = [(0.0, 0)]  # (when, home lead)
 
     def seconds_played(self, player: PlayerLine) -> float:
         return player.seconds + (self.now - player.since if player.since is not None else 0.0)
 
-    def recent_points(self, player: PlayerLine) -> int:
-        return sum(points for when, points in player.scoring if when > self.now - RECENT)
-
-    def recent_lead_change(self) -> int:
-        """How much the home team has gained in the last 6 minutes of game time."""
-        before = [lead for when, lead in self.scores if when <= self.now - RECENT]
-        return self.home - self.away - (before[-1] if before else 0)
-
     def apply(self, event: dict[str, Any]) -> None:
         self.now = max(self.now, elapsed_seconds(int(event["period"]), event["clock"]))
         kind, person = event["actionType"], int(event.get("personId") or 0)
-        home, away = int(event.get("scoreHome") or 0), int(event.get("scoreAway") or 0)
-        if (home, away) != (self.home, self.away):
-            self.home, self.away = home, away
-            self.scores.append((self.now, home - away))
+        self.home, self.away = int(event.get("scoreHome") or 0), int(event.get("scoreAway") or 0)
         if not person or kind == "ejection" or (kind == "foul" and event.get("subType") == "technical"):
             return  # team events, and things that can happen on the bench
         player = self.players.get(person)
@@ -83,11 +68,10 @@ class Game:
                 player.seconds += self.now - player.since
                 player.since = None
         elif kind in POINTS:
-            player.fta += kind == "freethrow"
             player.fga += kind != "freethrow"
             if event.get("shotResult") == "Made":
                 player.pts += POINTS[kind]
-                player.scoring.append((self.now, POINTS[kind]))
+                player.ftm += kind == "freethrow"
                 helper = int(event.get("assistPersonId") or 0)
                 if helper:
                     self.players.setdefault(helper, PlayerLine(player.team_id, since=0.0)).ast += 1

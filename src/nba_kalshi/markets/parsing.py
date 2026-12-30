@@ -47,6 +47,7 @@ class PropMarket:
     open_interest: float | None
     close_time: str
     rules_primary: str
+    player_uuid: str = ""     # Kalshi's id for the player, also used in its live box scores
 
     @property
     def spread(self) -> float | None:
@@ -123,6 +124,7 @@ def parse_market(raw: dict[str, Any]) -> PropMarket | None:
         open_interest=_number(raw.get("open_interest_fp")),
         close_time=raw.get("close_time", ""),
         rules_primary=raw.get("rules_primary", ""),
+        player_uuid=(raw.get("custom_strike") or {}).get("basketball_player", ""),
     )
 
 def parse_event_ticker(event_ticker: str) -> tuple[date, str, str]:

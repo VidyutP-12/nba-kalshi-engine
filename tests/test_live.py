@@ -1,3 +1,4 @@
+from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 
 import numpy as np
@@ -5,7 +6,7 @@ import pandas as pd
 import pytest
 
 from nba_kalshi.combos import MARGIN, build_combos, highest_price
-from nba_kalshi.data.live_feed import follow_game, scoreboard
+from nba_kalshi.data.live_feed import BoxLine, KalshiFeed, LiveGame
 from nba_kalshi.data.play_by_play import Game, elapsed_seconds, replay
 from nba_kalshi.forecasting import Pregame
 from nba_kalshi.live import Desk
@@ -42,10 +43,10 @@ EVENTS = [
 class TestPlayByPlay:
     def test_clock(self):
         assert elapsed_seconds(1, "PT12M00.00S") == 0
-        assert elapsed_seconds(2, "PT06M00.00S") == 1080
+        assert elapsed_seconds(2, "PT06M00.00S") == elapsed_seconds(2, "6:00") == 1080
         assert elapsed_seconds(5, "PT05M00.00S") == 2880  # overtime is 5 minutes
         with pytest.raises(ValueError):
-            elapsed_seconds(1, "12:00")
+            elapsed_seconds(1, "soon")
 
     def test_numbers_and_minutes(self):
         game = Game()
@@ -62,12 +63,6 @@ class TestPlayByPlay:
         now, game = next(replay(EVENTS, [180]))
         assert now == 180 and game.players[10].reb == 1 and 12 not in game.players
 
-    def test_recent_points_forget_the_past(self):
-        game = Game()
-        game.apply(EVENTS[0])
-        assert game.recent_points(game.players[10]) == 2
-        game.now += 400
-        assert game.recent_points(game.players[10]) == 0
 
 
 class TestModels:
@@ -78,7 +73,7 @@ class TestModels:
 
     def test_blowout_and_fouls_lower_a_stars_rest(self):
         def rest(lead=0, fouls=2):  # a 25-point scorer, start of the fourth quarter
-            row = features(20, 25, 35, 27, 1, fouls, 15, 5, 5, lead, 0, 12)
+            row = features(20, 25, 35, 27, 2, fouls, 15, 4, lead, 0, 12)
             return MODELS["pts"].expected_rest(row)[0]
 
         assert rest(lead=28) < 0.5 * rest()
@@ -93,7 +88,7 @@ class TestModels:
     def test_saved_trees_match_lightgbm(self):
         lightgbm = pytest.importorskip("lightgbm")
         rng = np.random.default_rng(0)
-        x = features(*(rng.uniform(0, 30, 3000) for _ in range(11)), rng.uniform(2, 45, 3000))
+        x = features(*(rng.uniform(0, 30, 3000) for _ in range(10)), rng.uniform(2, 45, 3000))
         y = rng.poisson(x[:, 2] / 3 + 1)
         booster = lightgbm.train(dict(objective="poisson", num_leaves=12, verbosity=-1, num_threads=1), lightgbm.Dataset(x, y), 20)
         ours = LiveModel.from_saved(dict(spread=[1, 0, 0], trees=[flatten(t["tree_structure"]) for t in booster.dump_model()["tree_info"]]))
@@ -138,11 +133,8 @@ def board(status=2, home=60, away=55):
                  away_score=away, period=3, elapsed=1500.0)]
 
 
-def state(points=14):
-    game = Game()
-    game.apply(event("PT11M00.00S", "2pt", 10, made="Missed"))
-    game.players[10].pts, game.now = points, 1500.0
-    return {"G1": game}
+def state(points=14, gained=2, now=1500.0):
+    return {"G1": LiveGame(now, 60, 55, 0, {name_key("Star Man"): BoxLine(18, points, fga=10, gained=gained)})}
 
 
 def prop(bid, ask, threshold=25):
@@ -161,11 +153,10 @@ class TestDesk:
         assert len(desk.update(NOW, board(), state(), prices, [])["alerts"]) == 1
         assert len(desk.update(NOW + timedelta(minutes=5), board(), state(), prices, [])["alerts"]) == 1
 
-    def test_no_forecast_without_play_by_play_or_near_the_end(self):
+    def test_no_forecast_without_a_box_score_or_near_the_end(self):
         assert not make_desk().update(NOW, board(), {}, [prop(0.5, 0.52)], [])["rows"]
-        late = state()
-        late["G1"].now = 2800.0
-        assert not make_desk().update(NOW, board(), late, [prop(0.5, 0.52)], [])["rows"]
+        assert not make_desk().update(NOW, board(), state(now=2800.0), [prop(0.5, 0.52)], [])["rows"]
+        assert not make_desk().update(NOW, board(), state(gained=None), [prop(0.5, 0.52)], [])["rows"]  # just started watching
 
     def test_tracked_position(self):
         desk, fair = make_desk(), self.fair()
@@ -185,29 +176,65 @@ class TestDesk:
         assert found["p_yes"] < 0.1 and found["lead"] == -25
 
 
-def test_feed_parsing():
-    team = lambda name, score: dict(teamTricode=name, score=score)
-    pages = {
-        "scoreboard/todaysScoreboard_00.json": {"scoreboard": {"games": [dict(
-            gameId="G1", gameStatus=2, gameStatusText="Q1 5:00 ", gameTimeUTC="x", period=1, gameClock="PT04M00.00S",
-            homeTeam=team("DAL", 2), awayTeam=team("CHI", 0))]}},
-        "playbyplay/playbyplay_G1.json": {"game": {"actions": EVENTS[::-1]}},
-    }
+class FakeKalshi:
+    """Answers like Kalshi's live data, for one game."""
 
-    class Reply:
-        def __init__(self, page):
-            self.page = page
+    def __init__(self):
+        self.details = {}
 
-        def raise_for_status(self):
-            pass
+    def get_json(self, path, params):
+        if path == "/milestones":
+            assert params["related_event_ticker"] == "KXNBAGAME-26DEC29CHIDAL"
+            return {"milestones": [dict(id="M1", type="basketball_game")]}
+        assert (path, params["milestone_ids"]) == ("/live_data/batch", ["M1"])
+        return {"live_datas": [dict(milestone_id="M1", details=self.details)]}
 
-        def json(self):
-            return self.page
+    def play(self, period, clock, minutes, home=0, away=0, **more):
+        stats = {"u1": dict(minutes=minutes, points=8, rebounds=3, assists=1, field_goals_attempted=6, free_throws_made=2),
+                 "u2": dict(minutes=5, points=1), "u3": dict(minutes=0)}
+        self.details = dict(period=period, period_remaining_time=clock, home_points=home, away_points=away,
+                            status="inprogress", player_stats=stats) | more
 
-    get = lambda url, **_: Reply(pages[url.split("liveData/")[1]])
-    game = scoreboard(get)[0]
-    assert (game["home"], game["home_score"], game["elapsed"], game["text"]) == ("DAL", 2, 480, "Q1 5:00")
-    assert follow_game(game, get).now == 480  # the scoreboard's clock is ahead of the last event
+
+class TestFeed:
+    def make(self):
+        kalshi = FakeKalshi()
+        feed = KalshiFeed(kalshi)
+        feed.follow([GAME])
+        feed.learn_names([replace(prop(0.5, 0.52), player_uuid="u1"), replace(prop(0.5, 0.52), player_name="Bench Man", player_uuid="u3")])
+        return kalshi, feed
+
+    def test_reads_scores_and_players(self):
+        kalshi, feed = self.make()
+        kalshi.play(2, "6:00", 14, home=40, away=35)
+        [game], states = feed.read()
+        assert (game["status"], game["text"], game["home"], game["home_score"]) == (2, "Q2 6:00", "DAL", 40)
+        players = states["G1"].players
+        assert states["G1"].now == 1080 and list(players) == [name_key("Star Man")]  # one has no market, one has not played
+        assert players[name_key("Star Man")] == BoxLine(14, 8, 3, 1, 6, 2, 0, None)  # fouls left out means none
+
+    def test_remembers_who_has_been_playing(self):
+        kalshi, feed = self.make()
+        kalshi.play(2, "6:00", 14, home=40, away=35)
+        feed.read()
+        kalshi.play(2, "4:00", 16, home=44, away=35)
+        assert feed.read()[1]["G1"].players[name_key("Star Man")].gained == 2
+        kalshi.play(2, "2:00", 16, home=44, away=35)
+        assert feed.read()[1]["G1"].players[name_key("Star Man")].gained == 0
+        kalshi.play(2, "0:00", 16, home=50, away=35)
+        assert feed.read()[1]["G1"].run == 10
+
+    def test_not_started_late_or_over(self):
+        kalshi, feed = self.make()
+        kalshi.play(0, "12:00", 0, status="scheduled")
+        scores, states = feed.read()
+        assert scores[0]["status"] == 1 and not states
+        kalshi.play(3, "1:00", 20, live_data_delayed=True)
+        scores, states = feed.read()
+        assert scores[0]["status"] == 2 and not states
+        kalshi.play(4, "0:00", 33, status="closed")
+        scores, states = feed.read()
+        assert scores[0]["status"] == 3 and states["G1"].players
 
 
 def test_live_record():

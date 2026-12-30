@@ -1,6 +1,6 @@
 """The live desk: turns scores and prices into picks, combos and alerts during games.
 
-``Desk.update`` is one round: it takes the latest scoreboard, play-by-play and prices, and
+``Desk.update`` is one round: it takes the latest scores, box scores and prices, and
 returns everything the live page shows. It does no downloading itself, so a test can replay any game.
 It only informs. Nothing here can place a trade.
 """
@@ -12,8 +12,7 @@ from datetime import datetime
 from math import prod
 
 from nba_kalshi.combos import build_combos
-from nba_kalshi.data.live_feed import minutes_left
-from nba_kalshi.data.play_by_play import Game
+from nba_kalshi.data.live_feed import LiveGame, minutes_left
 from nba_kalshi.forecasting import Pregame
 from nba_kalshi.markets.economics import trading_fee
 from nba_kalshi.markets.names import name_key
@@ -51,8 +50,8 @@ class Player:
     now: dict[str, int]
     rest: dict[str, float]
     minutes: float
-    on_court: bool
     fouls: int
+    gained: int
     lead: float
 
 
@@ -93,23 +92,22 @@ class Desk:
         ours, price = self._ours[game_id], self._tip_price.get(game_id)
         return ours if price is None else (ours + margin_from_price(price)) / 2
 
-    def players(self, game: dict, state: Game) -> dict[str, Player]:
+    def players(self, game: dict, state: LiveGame) -> dict[str, Player]:
         """Live forecasts for everyone in one game we have a pregame forecast for."""
         left, found = minutes_left(state), {}
         for (stat, game_id, key), (_, mean, player_id) in self.pregame.means.items():
             if game_id != game["game_id"]:
                 continue
             expected, is_home = self._minutes[game_id, player_id]
-            line = state.players.get(player_id)
-            if expected != expected or expected < 10 or line is None:
-                continue  # too little history, or he has not appeared yet
+            line = state.players.get(key)
+            if expected != expected or expected < 10 or line is None or line.gained is None:
+                continue  # too little history, he has not appeared yet, or we have not watched for long enough
             side = 1 if is_home else -1
             lead = side * (game["home_score"] - game["away_score"])
             if key not in found:
-                found[key] = Player(self._names[player_id], player_id, game_id, {}, {}, state.seconds_played(line) / 60,
-                                    line.since is not None, line.fouls, lead)
-            row = features(getattr(line, stat), mean, expected, found[key].minutes, found[key].on_court, line.fouls,
-                           line.fga, line.fta, state.recent_points(line), lead, side * self.margin(game_id), left)
+                found[key] = Player(self._names[player_id], player_id, game_id, {}, {}, line.minutes, line.fouls, line.gained, lead)
+            row = features(getattr(line, stat), mean, expected, line.minutes, line.gained, line.fouls, line.fga, line.ftm,
+                           lead, side * self.margin(game_id), left)
             found[key].now[stat] = getattr(line, stat)
             found[key].rest[stat] = float(self.models[stat].expected_rest(row)[0])
         return found
@@ -171,13 +169,13 @@ class Desk:
 
     # ---------- one round ----------
 
-    def update(self, now: datetime, scores: list[dict], states: dict[str, Game], props: list[PropMarket],
+    def update(self, now: datetime, scores: list[dict], states: dict[str, LiveGame], props: list[PropMarket],
                winners: list[dict]) -> dict:
         today = self.games[0]["game_date"] if self.games else ""
         board = {g["game_id"]: g for g in scores if g["game_id"] in self._ours}
         left = {game_id: minutes_left(state) for game_id, state in states.items()}
         for game_id in [g for g, game in board.items() if game["status"] == 2 and g not in left]:
-            del board[game_id]  # no play-by-play this round: better no forecast than a wrong one
+            del board[game_id]  # no box score this round: better no forecast than a wrong one
         rows = self.team_rows(winners, board, left, today)  # first, because it also reads the pregame prices
         live = {game_id: self.players(board[game_id], state) for game_id, state in states.items()
                 if game_id in board and board[game_id]["status"] == 2}
@@ -205,7 +203,7 @@ class Desk:
                 self._alert(now, key, "pick", f"{pick.side.side} on {pick.row['title']} at {cents(pick.side.ask_price)}",
                             " ".join(explain_live(pick)), dict(pick.row, side=pick.side.side, price=pick.side.ask_price))
 
-    def _notes(self, board: dict, states: dict[str, Game], live: dict[str, dict[str, Player]]) -> list[str]:
+    def _notes(self, board: dict, states: dict[str, LiveGame], live: dict[str, dict[str, Player]]) -> list[str]:
         """What is happening in the games that changes how to read a stat line."""
         notes = []
         for game_id, state in states.items():
@@ -215,7 +213,7 @@ class Desk:
             name = f"{game['away']} at {game['home']}"
             if abs(lead) >= BLOWOUT and state.now >= 2160:
                 notes.append(f"{name}: a {abs(lead)}-point game in the fourth. Starters often sit from here.")
-            run = state.recent_lead_change()
+            run = state.run
             if abs(run) >= 12:
                 notes.append(f"{name}: {game['home'] if run > 0 else game['away']} won the last 6 minutes of play by {abs(run)}.")
             for player in live.get(game_id, {}).values():
@@ -225,7 +223,7 @@ class Desk:
 
     # ---------- positions you track ----------
 
-    def _settled(self, ticker: str, board: dict[str, dict], states: dict[str, Game]) -> bool | None:
+    def _settled(self, ticker: str, board: dict[str, dict], states: dict[str, LiveGame]) -> bool | None:
         """Did YES win? None while it is still open, or if we cannot tell."""
         market = self._known.get(ticker)
         if market is None or market["game_id"] not in board or market["game_id"] not in states:
@@ -234,14 +232,14 @@ class Desk:
         if market["stat"] == "win":
             home_won = game["home_score"] > game["away_score"]
             return (home_won == (market["player_name"] == game["home"])) if over else None
-        line = states[market["game_id"]].players.get(market["player_id"])
+        line = states[market["game_id"]].players.get(name_key(market["player_name"]))
         if line is None:
             return None  # if he never plays, Kalshi settles at a fair price
         if getattr(line, market["stat"]) >= market["threshold"]:
             return True
         return False if over else None
 
-    def _watch(self, now: datetime, rows: list[dict], board: dict[str, dict], states: dict[str, Game]) -> list[dict]:
+    def _watch(self, now: datetime, rows: list[dict], board: dict[str, dict], states: dict[str, LiveGame]) -> list[dict]:
         """What each tracked position is worth now, and whether to think about selling it."""
         by_ticker = {r["ticker"]: r for r in rows}
         shown = []
@@ -311,6 +309,6 @@ def explain_live(pick: Pick) -> list[str]:
         texts.append(f"The team is {'up' if player.lead > 0 else 'down'} {abs(player.lead):.0f}, so starters may sit late.")
     if player.fouls >= 4:
         texts.append(f"{player.fouls} fouls.")
-    if not player.on_court:
-        texts.append("On the bench right now.")
+    if player.gained == 0:
+        texts.append("Has been on the bench lately.")
     return texts

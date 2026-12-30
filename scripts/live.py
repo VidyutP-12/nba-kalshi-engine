@@ -27,7 +27,7 @@ import snapshot_kalshi
 from nba_kalshi.combos import MAX_STAKE, Combo
 from nba_kalshi.config import load_settings
 from nba_kalshi.data.injury_report import EASTERN
-from nba_kalshi.data.live_feed import follow_game, minutes_left, scoreboard
+from nba_kalshi.data.live_feed import KalshiFeed, minutes_left
 from nba_kalshi.forecasting import pregame_forecasts
 from nba_kalshi.live import Desk, cents, explain_live
 from nba_kalshi.logging_setup import configure_logging
@@ -93,6 +93,7 @@ class Runner:
 
     def __init__(self, conn, settings) -> None:
         self.conn, self.settings, self.client = conn, settings, KalshiClient()
+        self.feed = KalshiFeed(self.client)
         self.lock = threading.Lock()  # the browser and the loop both touch the desk
         self.saved = self.injuries = 0.0
         self.saved_alerts = 0
@@ -101,7 +102,6 @@ class Runner:
         self.desk: Desk | None = None
         self.record = live_log.record(conn)
         self.no_report = False
-        self.finals = {}
         self.tracked_file = settings.data_dir / "tracked.json"
 
     def prepare(self) -> None:
@@ -125,6 +125,7 @@ class Runner:
             else:
                 self.load_tracked(fresh, today)
                 self.record = live_log.record(self.conn)
+            self.feed.follow(games)
             with self.lock:
                 self.desk = fresh
         self.no_report = out is None
@@ -139,21 +140,11 @@ class Runner:
             return
         winners = read_winners(self.client)
         props = [m for series in NBA_PROP_SERIES for m in map(parse_market, self.client.get_markets(series)) if m]
-        scores = scoreboard()  # scores after prices, so an old score never meets a new price
-        states, problems = {}, []
-        for game in scores:
-            if game["status"] == 2:
-                try:
-                    states[game["game_id"]] = follow_game(game)
-                except Exception as exc:
-                    logger.warning("No play-by-play for %s: %s", game["game_id"], exc)
-                    problems.append(f"{game['away']} at {game['home']}")
-            elif game["status"] == 3 and game["game_id"] not in self.finals:
-                try:
-                    self.finals[game["game_id"]] = follow_game(game)  # once, to settle what you are watching
-                except Exception as exc:
-                    logger.warning("No final play-by-play for %s yet: %s", game["game_id"], exc)
-        states.update({g["game_id"]: self.finals[g["game_id"]] for g in scores if g["status"] == 3 and g["game_id"] in self.finals})
+        self.feed.learn_names(props)
+        scores, states = self.feed.read()  # after the prices, so an old score never meets a new price
+        waiting = [f"{g['away']} at {g['home']}" for g in scores if g["game_id"] in states and g["status"] == 2
+                   and all(p.gained is None for p in states[g["game_id"]].players.values())]
+        problems = [f"{g['away']} at {g['home']}" for g in scores if g["status"] == 2 and g["game_id"] not in states]
         with self.lock:
             result = self.desk.update(now, scores, states, props, winners)
         if time.monotonic() - self.saved > SAVE_SECONDS:
@@ -161,9 +152,9 @@ class Runner:
             self.saved = time.monotonic()
         live_log.save_alerts(self.conn, self.desk.alerts[self.saved_alerts:])
         self.saved_alerts = len(self.desk.alerts)
-        self.state = self.page_data(now, result, problems)
+        self.state = self.page_data(now, result, problems, waiting)
 
-    def page_data(self, now: datetime, result: dict, problems: list[str]) -> dict:
+    def page_data(self, now: datetime, result: dict, problems: list[str], waiting: list[str]) -> dict:
         names = {g["game_id"]: f"{g['away']} at {g['home']}" for g in result["games"]}
         r, warnings = self.record, []
         if r["games"] < PROVEN_GAMES:
@@ -172,6 +163,8 @@ class Runner:
             warnings.append("Today's injury report is missing, so some players may be out.")
         if problems:
             warnings.append("No live data right now for " + ", ".join(problems) + ".")
+        if waiting:
+            warnings.append("Player picks start after two minutes of play for " + ", ".join(waiting) + ".")
         line = "No live results scored yet."
         if r["forecasts"]:
             line = f"So far: {r['alerts']} alerts, {r['won']} won, {r['profit']:+.2f} dollars at one contract each."

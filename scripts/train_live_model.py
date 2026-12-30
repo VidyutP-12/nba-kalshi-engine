@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import sys
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
@@ -26,7 +27,7 @@ from nba_kalshi.data.play_by_play import REGULATION, replay
 from nba_kalshi.features.builder import STATS, build_features, load_tables
 from nba_kalshi.features.minutes import expected_minutes
 from nba_kalshi.models import live_model
-from nba_kalshi.models.live_model import FEATURES, MIN_MINUTES, LiveModel, features, flatten
+from nba_kalshi.models.live_model import FEATURES, MIN_MINUTES, WATCH, LiveModel, features, flatten
 from nba_kalshi.models.stat_model import StatModel
 from nba_kalshi.models.win_model import rate_teams
 from nba_kalshi.storage.db import connect
@@ -39,6 +40,9 @@ PARAMS = dict(objective="poisson", num_leaves=24, min_data_in_leaf=500, learning
 TREES = 200
 
 
+PAUSES = sorted({*CHECKPOINTS, *(c - WATCH for c in CHECKPOINTS)})
+
+
 def read_season(path: Path) -> pd.DataFrame:
     """Every player's numbers at every checkpoint of every game in one season."""
     events = pd.read_csv(path, usecols=EVENT_COLUMNS, low_memory=False).sort_values(["gameId", "orderNumber"], kind="stable")
@@ -46,14 +50,18 @@ def read_season(path: Path) -> pd.DataFrame:
         events[column] = pd.to_numeric(events[column], errors="coerce").fillna(0).astype(int)
     rows = []
     for game_id, game_events in events.groupby("gameId", sort=False):
-        for now, game in replay(game_events.to_dict("records"), CHECKPOINTS):
+        earlier = {}
+        for now, game in replay(game_events.to_dict("records"), PAUSES):
+            minutes = {k: math.ceil(game.seconds_played(p) / 60) for k, p in game.players.items()}
+            earlier[now] = minutes
             if now not in CHECKPOINTS:
-                continue  # the final buzzer
+                continue
+            before = earlier.get(now - WATCH, {})
             for player_id, p in game.players.items():
-                rows.append((f"{game_id:010d}", now, player_id, game.home - game.away, game.seconds_played(p) / 60,
-                             p.since is not None, p.pts, p.reb, p.ast, p.fga, p.fta, p.fouls, game.recent_points(p)))
-    return pd.DataFrame(rows, columns=["game_id", "now", "player_id", "home_lead", "minutes_now", "on_court", "now_pts",
-                                       "now_reb", "now_ast", "now_fga", "now_fta", "now_fouls", "recent"])
+                rows.append((f"{game_id:010d}", now, player_id, game.home - game.away, minutes[player_id], minutes[player_id] - before.get(player_id, 0),
+                             p.pts, p.reb, p.ast, p.fga, p.ftm, p.fouls))
+    return pd.DataFrame(rows, columns=["game_id", "now", "player_id", "home_lead", "minutes_now", "now_gained", "now_pts",
+                                       "now_reb", "now_ast", "now_fga", "now_ftm", "now_fouls"])
 
 
 def pregame_table(conn) -> pd.DataFrame:
@@ -76,7 +84,7 @@ def pregame_table(conn) -> pd.DataFrame:
 def model_input(data: pd.DataFrame, stat: str) -> np.ndarray:
     side = np.where(data["is_home"] == 1, 1, -1)
     return features(*(data[c].to_numpy(float) for c in (
-        f"now_{stat}", f"pre_{stat}", "pre_minutes", "minutes_now", "on_court", "now_fouls", "now_fga", "now_fta", "recent")),
+        f"now_{stat}", f"pre_{stat}", "pre_minutes", "minutes_now", "now_gained", "now_fouls", "now_fga", "now_ftm")),
         side * data["home_lead"].to_numpy(float), side * data["home_margin"].to_numpy(float),
         (REGULATION - data["now"].to_numpy(float)) / 60)
 

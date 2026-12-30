@@ -7,7 +7,8 @@ data back, not that documentation says it should work.
 |---|---|---|---|---|
 | **Kalshi public REST API** (`external-api.kalshi.com/trade-api/v2`) | Series, events, markets, bid/ask, volume, rules, settlement results | Free, no key for market data | **Yes**, live NBA prop markets returned | **Use** (primary market data) |
 | **stats.nba.com** via `nba_api` 1.12 | Player and team game logs, advanced stats (usage, pace, defensive rating), rosters, schedule | Free, unofficial and undocumented | **Yes** (2026-12-19, from a home network): 9,105 player-game rows for 2026-27 in 23 s | **Use** (primary NBA data), heavily cached |
-| **cdn.nba.com live data** via `nba_api.live` | Today's scoreboard, live box scores | Free, unofficial | **Yes** (2026-12-19): 4 games returned | Use for "today's games" |
+| **cdn.nba.com live data** via `nba_api.live` | Today's scoreboard, live box scores | Free, unofficial | Refused our program on 2026-12-29 (403) | **Not used** |
+| **Kalshi live data** (`/live_data/batch`, `/milestones`) | Live scores and box scores with minutes, shots and fouls | Free, no key | **Yes** (2026-12-29): matched official box scores for 38 players in 3 games | **Use** for the live desk |
 | **NBA official injury report** (PDFs on `ak-static.cms.nba.com`, linked from official.nba.com) | Out / Doubtful / Questionable / Probable, updated several times a day | Free, official | **Yes** (2026-12-29): parsed two real reports, Dec 21 and Dec 29. New PDF every 15 minutes, old ones stay online | **Use** (`data/injury_report.py`) |
 | **Kaggle NBA datasets** / `shufinskiy/nba_data` (Apache-2.0) | Historical box scores / play-by-play back to 1996-97 | Free download | Repo readable | **Backup** if stats.nba.com blocks us |
 | **Basketball Reference** | Excellent historical stats | Free to browse | n/a | **Do not use.** Its data-use policy prohibits using site data to support machine learning that predicts outcomes, and it rate-limits/blocks bots. |
