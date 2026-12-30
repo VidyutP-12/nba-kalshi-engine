@@ -130,9 +130,14 @@ def parse_event_ticker(event_ticker: str) -> tuple[date, str, str]:
     try:
         _, rest = event_ticker.split("-")
         date_str = rest[0:7]
-        team_a = rest[7:10]
-        team_b = rest[10:13]
+        away_team = rest[7:10]
+        home_team = rest[10:13]
         game_date = datetime.strptime(date_str, "%y%b%d").date()
-        return game_date, team_a, team_b
+        return game_date, away_team, home_team
     except ValueError as exc:
         raise ValueError(f"Cannot parse event_ticker {event_ticker!r}") from exc
+
+    """'KXNBAPTS-26DEC19CHIDAL' -> (date(2026, 12, 19), 'CHI', 'DAL')
+
+    Kalshi lists the away team first: CHIDAL means CHI at DAL.
+    """
