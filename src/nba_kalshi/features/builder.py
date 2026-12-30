@@ -24,6 +24,7 @@ STATS = ("pts", "reb", "ast")
 WINDOWS = (5, 10, 20)
 REGULAR_MINUTES = 15
 RECENT_TEAM_GAMES = 10
+PRIOR_GAMES = 10  # last season counts like this many games of the current one
 HALF_LIFE = 8  # in the decayed average, a game counts half as much 8 games later
 
 
@@ -58,10 +59,10 @@ def add_upcoming_games(
             shared = dict(game_id=game["game_id"], season=game["season"], game_date=game["game_date"],
                           team_id=int(past["team_id"].iloc[0]), team_abbr=abbr, opponent_abbr=opponent,
                           is_home=is_home)
-            new_teams.append(dict(shared, minutes=240.0, pts=0, fga=1, fta=0, oreb=0, tov=0))
+            new_teams.append(dict(shared, minutes=240.0, pts=0, reb=0, ast=0, fga=1, fta=0, oreb=0, tov=0))
             roster = latest[(latest["team_id"] == shared["team_id"]) & latest["game_id"].isin(recent)]
             for player in roster[["player_id", "player_name"]].to_dict("records"):
-                new_players.append(dict(shared, **player, minutes=0.0, pts=0, reb=0, ast=0))
+                new_players.append(dict(shared, **player, minutes=0.0, pts=0, reb=0, ast=0, fga=0, fta=0))
     if not new_players:
         return players, teams
     return (
@@ -81,13 +82,14 @@ def _past_mean(df: pd.DataFrame, keys: list[str], column: str) -> pd.Series:
 def team_context(teams: pd.DataFrame) -> pd.DataFrame:
     """Each team's pace and defense going INTO each game.
 
-    Returns game_id, team_id, pace and def_rating. Both are divided by the league
-    average so far, so 1.05 means "5% more than a typical team".
+    Returns game_id, team_id, pace, def_rating, and allows_pts / allows_reb / allows_ast (what
+    its opponents get per game). All are divided by the league average so far,
+    so 1.05 means "5% more than a typical team".
     """
     t = teams.copy()
     t["poss"] = t["fga"] + 0.44 * t["fta"] - t["oreb"] + t["tov"]
-    other = t[["game_id", "team_id", "pts", "poss"]].rename(
-        columns={"team_id": "opp_id", "pts": "opp_pts", "poss": "opp_poss"}
+    other = t[["game_id", "team_id", *STATS, "poss"]].rename(
+        columns={"team_id": "opp_id", "poss": "opp_poss", **{stat: f"opp_{stat}" for stat in STATS}}
     )
     t = t.merge(other, on="game_id")
     t = t[t["team_id"] != t["opp_id"]].sort_values(["game_date", "game_id", "team_id"])
@@ -96,19 +98,33 @@ def team_context(teams: pd.DataFrame) -> pd.DataFrame:
     t["game_def"] = 100 * t["opp_pts"] / t["opp_poss"]
 
     keys = ["season", "team_id"]
+    measures = {"pace": "game_pace", "def_rating": "game_def", **{f"allows_{stat}": f"opp_{stat}" for stat in STATS}}
     # League average from days strictly before this one.
-    daily = t.groupby(["season", "game_date"])[["game_pace", "game_def"]].agg(["sum", "count"])
+    daily = t.groupby(["season", "game_date"])[list(measures.values())].agg(["sum", "count"])
     totals = daily.groupby("season").cumsum().groupby("season").shift(1)
     league = pd.DataFrame(
-        {
-            "league_pace": totals["game_pace"]["sum"] / totals["game_pace"]["count"],
-            "league_def": totals["game_def"]["sum"] / totals["game_def"]["count"],
-        }
+        {f"league_{name}": totals[column]["sum"] / totals[column]["count"] for name, column in measures.items()}
     ).reset_index()
     t = t.merge(league, on=["season", "game_date"], how="left")
-    t["pace"] = _past_mean(t, keys, "game_pace") / t["league_pace"]
-    t["def_rating"] = _past_mean(t, keys, "game_def") / t["league_def"]
-    return t[["game_id", "team_id", "opp_id", "pace", "def_rating"]]
+    for name, column in measures.items():
+        t[name] = _past_mean(t, keys, column) / t[f"league_{name}"]
+    return t[["game_id", "team_id", "opp_id", *measures]]
+
+
+def last_season_pull(df: pd.DataFrame, stat: str) -> pd.Series:
+    """How far last season's average should pull this season's average up or down.
+
+    Early on, a player's average this season is mostly luck, so we mix in last
+    season as if it were PRIOR_GAMES extra games. The pull fades as he plays
+    more. It is 0 for players who have no last season.
+    """
+    year = df["season"].str[:4].astype(int)
+    last = df[stat].groupby([df["player_id"], year + 1]).mean().rename("last").reset_index()
+    last.columns = ["player_id", "year", "last"]
+    average = pd.DataFrame({"player_id": df["player_id"], "year": year}).merge(
+        last, on=["player_id", "year"], how="left")["last"].to_numpy()
+    gap = average - df[f"{stat}_season"]
+    return (gap * PRIOR_GAMES / (df["games_before"] + PRIOR_GAMES)).where(pd.notna(average), 0.0)
 
 
 def missing_teammates(df: pd.DataFrame, ruled_out: dict[str, set[int]] | None = None) -> pd.DataFrame:
@@ -165,7 +181,14 @@ def build_features(
         for n in WINDOWS:
             df[f"{stat}_last{n}"] = past.rolling(n).mean().droplevel(keys)
         df[f"{stat}_decay"] = past.ewm(halflife=HALF_LIFE).mean().droplevel(keys)
+    for shots in ("fga", "fta"):  # shot attempts: steadier than points, because makes are partly luck
+        past = grouped[shots].shift(1).groupby(group_columns)
+        df[f"{shots}_decay"] = past.ewm(halflife=HALF_LIFE).mean().droplevel(keys)
+    past = grouped["minutes"].shift(1).groupby(group_columns)  # his very latest role
+    df["minutes_last1"] = past.rolling(1).mean().droplevel(keys)
+    df["minutes_last3"] = past.rolling(3).mean().droplevel(keys)
     for stat in STATS:
+        df[f"{stat}_last_season_pull"] = last_season_pull(df, stat)
         # Total stat / total minutes. More stable than averaging each game's rate.
         df[f"{stat}_per_min"] = df[f"{stat}_season"] / df["minutes_season"].where(df["minutes_season"] > 0)
 
@@ -176,7 +199,8 @@ def build_features(
     context = team_context(teams)
     own = context.rename(columns={"pace": "team_pace"})[["game_id", "team_id", "opp_id", "team_pace"]]
     opponent = context.drop(columns="opp_id").rename(
-        columns={"team_id": "opp_id", "pace": "opp_pace", "def_rating": "opp_def"}
+        columns={"team_id": "opp_id", "pace": "opp_pace", "def_rating": "opp_def",
+                 **{f"allows_{stat}": f"opp_allows_{stat}" for stat in STATS}}
     )
     table = (
         df.merge(own, on=["game_id", "team_id"], how="left")

@@ -40,7 +40,7 @@ Legend: ✅ done · 🔄 in progress · ⬜ not started
 
 Still to come:
 - Exploratory analysis notebook: distributions of points / rebounds / assists
-- Usage rate and shot attempts; head-to-head and position matchups (`docs/FEATURES.md`)
+- Position matchups (`docs/FEATURES.md`)
 
 ## Phase 3: Statistical baselines 🔄
 - ✅ Mean from a linear regression, spread from a negative binomial (`models/stat_model.py`)
@@ -64,11 +64,14 @@ Still to come:
 ## Phase 5: Machine learning 🔄
 - ✅ LightGBM tuned on 2025-26 and raced on 2026-27 (`scripts/compare_models.py`): slightly worse alone, about 0.1% better on points and rebounds on top of the linear model
 - ✅ Decision: keep the simple model, because that gain is too small to be worth the complexity
-- ⬜ Repeat the race with more seasons of history
+- ✅ Repeated with five seasons: still under 0.4% better, so the simple model stays
 - Rule: a new model must beat the simple one out of sample, or we keep the simple one
 
-## Phase 6: Game context ⬜
-- Starter vs bench, role changes after trades/injuries
+## Phase 6: Game context 🔄
+- ✅ Injury report and missing teammates
+- ✅ Shot attempts, latest minutes, last season's level, rebounds and assists the opponent allows (model `nb-2`). Chosen on 2024-25 and 2025-26, confirmed on 2026-27
+- ❌ Player vs this opponent, newly traded, home, back-to-back: no useful gain
+- ⬜ Blowout risk from Kalshi's spread and total markets
 
 ## Phase 7: Recommendation engine ⬜
 - Map markets to model probabilities; evaluate YES and NO at executable asks

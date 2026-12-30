@@ -25,9 +25,11 @@ MIN_MEAN = 0.25  # a regression can go below zero; a count's mean cannot
 
 def feature_columns(stat: str) -> list[str]:
     """Inputs known before the game. ``extra_missing_*`` is, if it was built from the injury report."""
+    allows = [] if stat == "pts" else [f"opp_allows_{stat}"]  # for points, opp_def already says it
     return [
         f"{stat}_season", f"{stat}_decay", "minutes_season", "minutes_decay",
         "opp_def", "team_pace", "opp_pace", f"extra_missing_{stat}",
+        "fga_decay", "fta_decay", "minutes_last1", "minutes_last3", f"{stat}_last_season_pull", *allows,
     ]
 
 

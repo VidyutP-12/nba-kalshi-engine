@@ -5,7 +5,7 @@ import pytest
 
 from nba_kalshi.features.builder import STATS, add_upcoming_games, build_features
 
-RESULTS = ["pts", "reb", "ast", "minutes", "win"]  # what happened in the game itself
+RESULTS = ["pts", "reb", "ast", "minutes", "fga", "fta", "win"]  # what happened in the game itself
 
 
 def make_league(games: int = 24) -> tuple[pd.DataFrame, pd.DataFrame]:
@@ -16,13 +16,14 @@ def make_league(games: int = 24) -> tuple[pd.DataFrame, pd.DataFrame]:
         base = dict(season="2026-27", game_id=f"G{g:03d}", game_date=date)
         for team in (1, 2):
             teams.append(
-                dict(base, team_id=team, minutes=240.0, pts=100 + 5 * team + g % 3,
+                dict(base, team_id=team, minutes=240.0, pts=100 + 5 * team + g % 3, reb=40 + g % 5, ast=25 + g % 4,
                      fga=85 + g % 4, fta=20, oreb=10, tov=12 + team)
             )
             for slot in range(3):
                 players.append(
                     dict(base, player_id=10 * team + slot, team_id=team, is_home=int(team == 1), win=1,
-                         minutes=30.0 + slot, pts=10 + 5 * slot + g % 7, reb=5 + g % 3, ast=4 + g % 2)
+                         minutes=30.0 + slot, pts=10 + 5 * slot + g % 7, reb=5 + g % 3, ast=4 + g % 2,
+                         fga=8 + 3 * slot + g % 5, fta=2 + g % 3)
                 )
     return pd.DataFrame(players), pd.DataFrame(teams)
 
@@ -46,8 +47,8 @@ def test_changing_a_game_never_changes_rows_up_to_it(league):
     before = build_features(players, teams)
     cutoff = "G015"
     players, teams = players.copy(), teams.copy()
-    players.loc[players["game_id"] >= cutoff, [*STATS, "minutes"]] = 48
-    teams.loc[teams["game_id"] >= cutoff, ["pts", "fga", "tov"]] = 200
+    players.loc[players["game_id"] >= cutoff, [*STATS, "minutes", "fga", "fta"]] = 48
+    teams.loc[teams["game_id"] >= cutoff, ["pts", "reb", "ast", "fga", "tov"]] = 200
     after = build_features(players, teams)
 
     # Game 15 itself is included: its features may not see its own result.
@@ -121,3 +122,18 @@ def test_extra_missing_compares_with_recent_games(league):
     assert row.loc[14, "extra_missing_pts"] == 0
     assert row.loc[15, "extra_missing_pts"] > 15
     assert 0 < row.loc[20, "extra_missing_pts"] < row.loc[15, "extra_missing_pts"]
+
+
+def test_last_season_pull_fades_and_ignores_newcomers(league):
+    players, teams = league
+    old_players, old_teams = players[players["player_id"] != 12].copy(), teams.copy()
+    for t in (old_players, old_teams):
+        t["season"], t["game_id"] = "2025-26", "OLD" + t["game_id"]
+        t["game_date"] = t["game_date"].str.replace("2026", "2025")
+    old_players["pts"] += 10
+    features = build_features(pd.concat([old_players, players]), pd.concat([old_teams, teams]))
+    row = one_player(features[features["season"] == "2026-27"], 10)
+    pull = row["pts_last_season_pull"]
+    assert pull[1] > 5 and pull[1] > pull[10] > pull[23] > 0
+    newcomer = one_player(features[features["season"] == "2026-27"], 12)
+    assert (newcomer["pts_last_season_pull"] == 0).all()

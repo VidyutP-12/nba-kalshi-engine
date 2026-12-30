@@ -21,7 +21,7 @@ from nba_kalshi.models.stat_model import StatModel, feature_columns
 from nba_kalshi.storage.db import players_ruled_out
 
 # Change this whenever the model changes, so its track record is kept apart from older ones.
-MODEL_VERSION = "nb-1"
+MODEL_VERSION = "nb-2"  # nb-1: until 2026-12-29. nb-2 added shot attempts, latest minutes, last season, opponent allows.
 MIN_GAMES = 10  # a player needs this many games this season
 TRAIN_MINUTES = 15
 

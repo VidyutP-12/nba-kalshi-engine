@@ -36,6 +36,9 @@ def tree_columns() -> list[str]:
     ]
     return [
         *averages, *(f"{stat}_per_min" for stat in STATS),
+        *(f"{kind}_{stat}" if kind == "opp_allows" else f"{stat}_{kind}"
+          for kind in ("last_season_pull", "opp_allows") for stat in STATS),
+        "fga_decay", "fta_decay", "minutes_last1", "minutes_last3",
         "games_before", "rest_days", "back_to_back", "is_home", "team_pace", "opp_pace", "opp_def",
         *(f"{kind}_{stat}" for kind in ("missing", "extra_missing") for stat in STATS),
     ]

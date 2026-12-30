@@ -12,22 +12,22 @@ Status: ⬜ planned · 🔄 building · ✅ validated · ❌ tested, no value
 |---|---|---|
 | Rolling mean of stat and minutes: last 5 / 10 / 20 games | Recent role and form | ✅ |
 | Exponentially weighted mean (half-life ~10 games) | Smooth recency weighting instead of hard windows | ✅ (half-life 8) |
-| Season-to-date and previous-season per-minute rates | Stable baseline; previous season weighted by roster continuity (D) | ⬜ |
+| Season-to-date and previous-season per-minute rates | Stable baseline; previous season weighted by roster continuity (D) | ✅ last season counts like 10 extra games (`*_last_season_pull`); roster continuity not built |
 | Rolling standard deviation | Feeds the width of the predicted distribution | ⬜ |
-| Usage rate, shot attempts, free-throw attempts per minute | Opportunity drives points more than past points do | ⬜ |
-| Starter vs bench, minutes trend | Role changes | ⬜ |
+| Usage rate, shot attempts, free-throw attempts per minute | Opportunity drives points more than past points do | ✅ shot and free-throw attempts help points and assists; usage added about the same |
+| Starter vs bench, minutes trend | Role changes | ✅ minutes in the last game and last 3 games (no free starter data yet) |
 
 ## B. Head-to-head vs this opponent (requested by vid)
 | Feature | Why it might help | Status |
 |---|---|---|
-| Player's per-minute stat vs this opponent, current + last season only | Matchup-specific effects | ⬜ |
-| Same, shrunk toward the player's overall rate (empirical Bayes) | Only 2-4 games per season vs one team: raw averages are mostly noise; shrinkage weights them by sample size | ⬜ |
+| Player's per-minute stat vs this opponent, current + last season only | Matchup-specific effects | ❌ replaced by the shrunk version below |
+| Same, shrunk toward the player's overall rate (empirical Bayes) | Only 2-4 games per season vs one team: raw averages are mostly noise; shrinkage weights them by sample size | ❌ no clear gain on 2024-25 or 2025-26 for any stat |
 | Overlap of the opponent's rotation then vs now | A matchup from when the opponent had a different roster is less relevant | ⬜ |
 
 ## C. Teammate context (requested by vid)
 | Feature | Why it might help | Status |
 |---|---|---|
-| Player's rates **with vs without** each key teammate (on/off splits) | e.g. Dylan Harper's rebounds with vs without Wembanyama | ⬜ |
+| Player's rates **with vs without** each key teammate (on/off splits) | e.g. Dylan Harper's rebounds with vs without Wembanyama | 🔄 tested: about 0.2% better on assists in both test seasons, little for points and rebounds. Not built in yet |
 | Usage / rebound / assist share **vacated** by tonight's absent teammates | When a high-usage teammate sits, that opportunity goes somewhere | ✅ points (helps in both test splits); rebounds and assists unclear. `missing_*` columns |
 | Rebound competition: summed rebound rate of expected teammates in the rotation | Rebounds are a shared, limited resource | ⬜ |
 | Primary ball-handler present? (for assists) | Assist opportunities depend on who runs the offense | ⬜ |
@@ -44,6 +44,7 @@ Status: ⬜ planned · 🔄 building · ✅ validated · ❌ tested, no value
 | Feature | Why it might help | Status |
 |---|---|---|
 | Opponent defensive rating, pace (rolling, as of date) | Fewer possessions = fewer counting stats | 🔄 small gain in one split, none in the other |
+| Opponent rebounds / assists allowed (all positions) | Better than defensive rating for these two | ✅ rebounds and assists |
 | Opponent stats allowed **by position** | Much larger sample than player-vs-team history | ⬜ |
 | Projected game pace (both teams) | | ⬜ |
 | Point spread and game total from Kalshi's own `KXNBASPREAD` / `KXNBATOTAL` markets | Free market estimate of blowout risk (starters sit in 4th quarter) and scoring environment | ⬜ |
