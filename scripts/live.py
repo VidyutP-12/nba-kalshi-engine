@@ -34,6 +34,7 @@ from nba_kalshi.logging_setup import configure_logging
 from nba_kalshi.markets.kalshi_client import NBA_PROP_SERIES, KalshiClient
 from nba_kalshi.markets.parsing import parse_market
 from nba_kalshi.models.live_model import LiveModel
+from nba_kalshi.paper import PaperAccount
 from nba_kalshi.recommend import PROVEN_GAMES, Pick
 from nba_kalshi.storage import live_log
 from nba_kalshi.storage.db import connect, players_ruled_out
@@ -96,13 +97,18 @@ class Runner:
         self.feed = KalshiFeed(self.client)
         self.lock = threading.Lock()  # the browser and the loop both touch the desk
         self.saved = self.injuries = 0.0
+        self.settled = -SAVE_SECONDS
         self.saved_alerts = 0
         self.state = dict(when="Getting ready", warning="Loading scores and prices. This takes about a minute.", games=[],
-                          picks=[], combos=[], tracked=[], alerts=[], notes=[], record="")
+                          picks=[], combos=[], tracked=[], alerts=[], notes=[], record="", paper=dict(title="Loading", lines=[], bets=[]))
         self.desk: Desk | None = None
         self.record = live_log.record(conn)
+        self.paper = PaperAccount(conn)
         self.no_report = False
         self.tracked_file = settings.data_dir / "tracked.json"
+
+    def day(self) -> str:
+        return self.desk.games[0]["game_date"]
 
     def prepare(self) -> None:
         """Pregame forecasts for everyone. Repeated when a new injury report could be out."""
@@ -147,6 +153,13 @@ class Runner:
         problems = [f"{g['away']} at {g['home']}" for g in scores if g["status"] == 2 and g["game_id"] not in states]
         with self.lock:
             result = self.desk.update(now, scores, states, props, winners)
+        self.paper.update(now, self.day(), result["picks"], result["rows"], result["rounds"], self.desk.starts)
+        if time.monotonic() - self.settled > SAVE_SECONDS:
+            self.settled = time.monotonic()  # before trying, so a failure is not repeated every round
+            try:
+                self.paper.settle(now, self.client)
+            except Exception as exc:
+                logger.warning("Could not check paper results: %s", exc)
         if time.monotonic() - self.saved > SAVE_SECONDS:
             live_log.save_forecasts(self.conn, now, result["rows"], {g: minutes_left(s) for g, s in states.items()})
             self.saved = time.monotonic()
@@ -174,6 +187,7 @@ class Runner:
                          " We can't tell yet whether we or Kalshi are more accurate.")
         return dict(
             when=f"Updated {now:%I:%M:%S %p}", warning=" ".join(warnings), notes=result["notes"], record=line,
+            paper=self.paper.page(self.day()),
             games=[dict(g, live=g["status"] == 2) for g in result["games"]],
             picks=[show_pick(p, names) for p in sorted(result["picks"], key=lambda p: not p.row["live"])[:8]], combos=[show_combo(c, names) for c in result["combos"]],
             tracked=[dict(id=t["id"], title=t["title"], advice=t["advice"], paid=f"Paid {cents(t['paid'])}") for t in result["tracked"]],

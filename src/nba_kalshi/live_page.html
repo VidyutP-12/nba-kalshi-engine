@@ -18,7 +18,7 @@ button{font:inherit;font-size:14px;color:var(--accent);background:none;border:1p
 <header><h1>Live desk</h1><div><span id="when" class="muted small"></span> <button id="sound">Turn on sound and pop-ups</button></div></header>
 <div id="warn" class="warn"></div><div id="games" class="games"></div>
 <div class="cols"><section><h2>Best picks right now</h2><div id="picks"></div><h2>Combos, up to $5</h2><div id="combos"></div></section>
-<section><h2>Watching for you</h2><div id="tracked"></div><h2>Alerts</h2><div id="alerts"></div><h2>What's happening</h2><div id="notes"></div></section></div>
+<section><h2>Paper account (pretend money)</h2><div id="paper"></div><h2>Watching for you</h2><div id="tracked"></div><h2>Alerts</h2><div id="alerts"></div><h2>What's happening</h2><div id="notes"></div></section></div>
 <p id="record" class="muted small"></p><p class="muted small">A student project. It never places trades and is not financial advice.</p>
 </main><script>
 const $=id=>document.getElementById(id);let last=null,on=false,audio=null;
@@ -34,6 +34,7 @@ $('sound').addEventListener('click',async()=>{audio=audio||new AudioContext();on
 async function load(){let s;try{s=await(await fetch('/state')).json()}catch{$('when').textContent='The program has stopped. Start it again in the terminal.';return}
  $('when').textContent=s.when;$('warn').textContent=s.warning;$('warn').hidden=!s.warning;
  $('games').replaceChildren(...s.games.map(g=>el('div','game',el('div','',g.away,el('b','',g.away_score)),el('div','',g.home,el('b','',g.home_score)),el('div','small '+(g.live?'live':'muted'),g.text))));
+ const m=s.paper;$('paper').replaceChildren(el('div','card',el('div','title',m.title),...m.lines.map(t=>el('div','small',t)),...(m.bets.length?[el('ul','small muted',...m.bets.map(t=>el('li','',t)))]:[])));
  fill('picks',s.picks.map(p=>card(p)),'Nothing is worth its price after fees right now. That is normal.');
  fill('combos',s.combos.map(c=>card(c)),'No combo right now. It needs good picks in at least two games that start within 45 minutes of each other.');
  fill('tracked',s.tracked.map(t=>{const b=el('button','','Stop');b.addEventListener('click',()=>post('/untrack',{id:t.id}));

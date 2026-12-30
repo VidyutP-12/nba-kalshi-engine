@@ -92,6 +92,7 @@ Still to come:
 - ✅ One live page with alerts and positions to watch (`scripts/live.py`)
 - ✅ Kalshi's fee checked: the standard fee applies to NBA props and to combos
 - ✅ First live test during real games (2026-12-29)
+- 🔄 One-week paper account: $24 from 2026-12-30 to 2027-01-05 (`scripts/paper_report.py`)
 - ⬜ Score 100 live games against Kalshi's prices
 - ⬜ Test leaning on Kalshi's pregame price for player picks, as we already do for game winners
 - ⬜ Phone alerts, if a free way works well

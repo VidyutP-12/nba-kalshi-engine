@@ -19,10 +19,10 @@ from nba_kalshi.markets.names import name_key
 from nba_kalshi.markets.parsing import PropMarket, parse_event_ticker
 from nba_kalshi.models.live_model import LiveModel, features
 from nba_kalshi.models.win_model import expected_margin, home_win_probability, margin_from_price, rate_teams
-from nba_kalshi.recommend import OUR_WEIGHT, STAT_WORDS, Pick, choose
+from nba_kalshi.recommend import OUR_WEIGHT, STAT_WORDS, Pick, choose, evaluate
 
 LAST_MINUTES = 2  # stop here: the model was not trained on the very end, and prices move faster than the feed
-ROUNDS_BEFORE_ALERT = 6  # about two minutes: a pick must last this many rounds in a row, because many vanish sooner
+ROUNDS_BEFORE_ALERT = 4  # over a minute: the value must last this many rounds in a row, because much of it vanishes sooner
 ALERT_EV = 0.03  # dollars per contract after fees: higher than the list needs, so alerts stay rare
 QUIET_MINUTES = 15  # do not repeat an alert for the same player or team sooner than this
 MOST_ALERTS = 3  # pick alerts in any QUIET_MINUTES, best first. More than that is too many to act on
@@ -72,7 +72,7 @@ class Desk:
         ratings, _ = rate_teams(self.pregame.teams)
         self._ids = {(g["away_abbr"], g["home_abbr"]): g["game_id"] for g in self.games}
         self._ours = {g["game_id"]: expected_margin(ratings, g["home_abbr"], g["away_abbr"]) for g in self.games}
-        self._starts = {g["game_id"]: datetime.fromisoformat(g["tipoff_utc"]) for g in self.games if g["tipoff_utc"]}
+        self.starts = {g["game_id"]: datetime.fromisoformat(g["tipoff_utc"]) for g in self.games if g["tipoff_utc"]}
         self._names = {r["player_id"]: r["player_name"] for r in self.pregame.table.to_dict("records")}
         self._minutes = {(r["game_id"], r["player_id"]): (r["expected_minutes"], r["is_home"])
                          for r in self.pregame.table.to_dict("records")}
@@ -185,11 +185,14 @@ class Desk:
         rows += self.prop_rows(props, board, live, left, today)
         self._known.update({r["ticker"]: {k: r[k] for k in ("game_id", "player_id", "player_name", "stat", "threshold")} for r in rows})
         picks, _ = choose(rows)
-        combos = build_combos(picks, {g: self._starts[g] for g in board if g in self._starts})
+        combos = build_combos(picks, {g: self.starts[g] for g in board if g in self.starts})
+        # Count every market that is good enough, not only the listed picks: those swap places all the time.
+        good = [p for p, _ in map(evaluate, rows) if p and p.side.expected_value >= ALERT_EV]
+        self._seen = {key(p): self._seen.get(key(p), 0) + 1 for p in good}
         self._pick_alerts(now, picks)
         tracked = self._watch(now, rows, board, states)
-        games = sorted(board.values(), key=lambda g: (self._starts.get(g["game_id"], now), g["game_id"]))
-        return dict(games=games, rows=rows, picks=picks, combos=combos, tracked=tracked,
+        games = sorted(board.values(), key=lambda g: (self.starts.get(g["game_id"], now), g["game_id"]))
+        return dict(games=games, rounds=dict(self._seen), rows=rows, picks=picks, combos=combos, tracked=tracked,
                     alerts=self.alerts[-30:][::-1], notes=self._notes(board, states, live))
 
     def _alert(self, now: datetime, key: str, kind: str, title: str, text: str, row: dict | None = None) -> None:
@@ -200,11 +203,9 @@ class Desk:
         self.alerts.append(dict(id=len(self.alerts) + 1, time=now, kind=kind, title=title, text=text, row=row))
 
     def _pick_alerts(self, now: datetime, picks: list[Pick]) -> None:
-        current = {f"{p.row['ticker']} {p.side.side}": p for p in picks if p.row["live"] and p.side.expected_value >= ALERT_EV}
-        self._seen = {key: self._seen.get(key, 0) + 1 for key in current}
-        for key, pick in sorted(current.items(), key=lambda item: -item[1].side.expected_value):
+        for pick in picks:  # best first
             recent = sum(a["kind"] == "pick" and (now - a["time"]).total_seconds() < QUIET_MINUTES * 60 for a in self.alerts)
-            if self._seen[key] >= ROUNDS_BEFORE_ALERT and recent < MOST_ALERTS:
+            if pick.row["live"] and self._seen.get(key(pick), 0) >= ROUNDS_BEFORE_ALERT and recent < MOST_ALERTS:
                 self._alert(now, f"pick {pick.row['player_id']}", "pick", f"{pick.side.side} on {pick.row['title']} at {cents(pick.side.ask_price)}",
                             " ".join(explain_live(pick)), dict(pick.row, side=pick.side.side, price=pick.side.ask_price))
 
@@ -285,6 +286,10 @@ class Desk:
                 self._alert(now, f"tracked {position.id} {advice[:4]}", "sell", position.title, advice)
             shown.append(dict(id=position.id, title=position.title, paid=position.paid, advice=advice))
         return shown
+
+
+def key(pick: Pick) -> str:
+    return f"{pick.row['ticker']} {pick.side.side}"
 
 
 def cents(price: float) -> str:

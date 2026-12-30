@@ -67,6 +67,8 @@ no access to a Kalshi account.
   times time left" for points, 6% for rebounds and 5% for assists.
 - **Combos** use picks from different games that start within 45 minutes of each other, with the
   highest price worth paying for a $5 stake.
+- **Paper account.** `scripts/paper_report.py` follows the picks with pretend money: real asking prices,
+  fees, only what is on offer, and Kalshi's own payouts. Combos are left out, because their prices are private quotes.
 - **Watch it** follows a position and says when selling beats holding.
 
 What the play-by-play says about common beliefs:
