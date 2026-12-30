@@ -42,10 +42,13 @@ Still to come:
 - Exploratory analysis notebook: distributions of points / rebounds / assists
 - Usage rate and shot attempts; head-to-head and position matchups (`docs/FEATURES.md`)
 
-## Phase 3: Statistical baselines ⬜
-- Rolling-average predictor, minutes x per-minute-rate predictor
-- Poisson vs Negative Binomial vs Normal: which fits each stat?
-- P(stat >= k) for every threshold; Brier score, log loss, calibration curves
+## Phase 3: Statistical baselines 🔄
+- ✅ Mean from a linear regression, spread from a negative binomial (`models/stat_model.py`)
+- ✅ Poisson vs negative binomial on unseen 2026-27 games (`scripts/evaluate_probabilities.py`): negative binomial clearly better for points, about equal for rebounds and assists
+- ✅ Brier score and calibration table
+- ✅ First comparison with Kalshi prices (`scripts/compare_with_market.py`): 10 games from Dec 21, too few to judge
+- ⬜ Injury report: who is out tonight (moved up from Phase 6, because missing teammates was the most useful feature)
+- ⬜ Minutes x per-minute-rate model
 
 ## Phase 4: Backtesting ⬜
 - Walk-forward (chronological) evaluation over past seasons
