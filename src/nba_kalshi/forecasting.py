@@ -9,10 +9,11 @@ from __future__ import annotations
 
 import sqlite3
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 
 import pandas as pd
 
+from nba_kalshi.data.nba_stats import season_for_date
 from nba_kalshi.features.builder import STATS, add_upcoming_games, build_features, load_tables
 from nba_kalshi.markets.names import name_key
 from nba_kalshi.markets.parsing import parse_event_ticker
@@ -33,10 +34,16 @@ class Forecasts:
     has_injury_report: bool
 
 
-def training_rows(table: pd.DataFrame, before: str) -> pd.DataFrame:
-    """Every game before a date by players with enough history and minutes."""
+def training_rows(table: pd.DataFrame, before: str, seasons: int = 2) -> pd.DataFrame:
+    """Every game before a date by players with enough history and minutes.
+
+    Uses the current season and the one before it by default, so downloading older
+    seasons does not quietly change the live model.
+    """
+    current = int(season_for_date(date.fromisoformat(before))[:4])
     return table[
         (table["game_date"] < before)
+        & (table["season"].str[:4].astype(int) > current - seasons)
         & (table["games_before"] >= MIN_GAMES)
         & (table["minutes_season"] >= TRAIN_MINUTES)
     ]

@@ -61,10 +61,11 @@ Still to come:
 - ✅ Replay of past snapshots (`scripts/compare_with_market.py`)
 - ⬜ Collect 100+ games of saved forecasts before judging the model against Kalshi
 
-## Phase 5: Machine learning ⬜
-- Linear/Poisson regression, random forest, LightGBM
-- Separate minutes model; distributional outputs; probability calibration
-- Must beat Phase 3 baselines out of sample, or we keep the baseline
+## Phase 5: Machine learning 🔄
+- ✅ LightGBM tuned on 2025-26 and raced on 2026-27 (`scripts/compare_models.py`): slightly worse alone, about 0.1% better on points and rebounds on top of the linear model
+- ✅ Decision: keep the simple model, because that gain is too small to be worth the complexity
+- ⬜ Repeat the race with more seasons of history
+- Rule: a new model must beat the simple one out of sample, or we keep the simple one
 
 ## Phase 6: Game context ⬜
 - Starter vs bench, role changes after trades/injuries

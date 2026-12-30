@@ -31,6 +31,8 @@ One entry per development session. Newest at the top.
 - **Keep it only if it helps**: the minutes model made the code bigger but not the forecasts better, so it was left out
 - **Walk-forward backtest**: retrain each week on the past only, as in real use
 - **Bootstrap by game**: redraw whole games, not single bets, because bets on one game win and lose together
+- **Decision trees and boosting**: many small trees, each fixing the mistakes of the ones before
+- **Significant is not the same as useful**: a gain can be real and still too small to matter
 - **Margin of error**: a change smaller than its margin could be noise
 - **As-of data**: when testing on the past, use only what was published by that moment (`players_ruled_out(..., as_of)`)
 

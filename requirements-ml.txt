@@ -1,0 +1,3 @@
+# Optional: only needed for scripts/compare_models.py
+-r requirements.txt
+lightgbm>=4.5        # Decision-tree machine learning
