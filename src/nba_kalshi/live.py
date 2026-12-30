@@ -22,9 +22,10 @@ from nba_kalshi.models.win_model import expected_margin, home_win_probability, m
 from nba_kalshi.recommend import OUR_WEIGHT, STAT_WORDS, Pick, choose
 
 LAST_MINUTES = 2  # stop here: the model was not trained on the very end, and prices move faster than the feed
-ROUNDS_BEFORE_ALERT = 2  # a pick must survive this many rounds in a row, so a stale price does not ring the bell
+ROUNDS_BEFORE_ALERT = 6  # about two minutes: a pick must last this many rounds in a row, because many vanish sooner
 ALERT_EV = 0.03  # dollars per contract after fees: higher than the list needs, so alerts stay rare
-QUIET_MINUTES = 15  # do not repeat an alert for the same market sooner than this
+QUIET_MINUTES = 15  # do not repeat an alert for the same player or team sooner than this
+MOST_ALERTS = 3  # pick alerts in any QUIET_MINUTES, best first. More than that is too many to act on
 SELL_MARGIN = 0.02  # suggest selling when the price is this much better than what we think it is worth
 BLOWOUT = 20
 
@@ -187,7 +188,8 @@ class Desk:
         combos = build_combos(picks, {g: self._starts[g] for g in board if g in self._starts})
         self._pick_alerts(now, picks)
         tracked = self._watch(now, rows, board, states)
-        return dict(games=list(board.values()), rows=rows, picks=picks, combos=combos, tracked=tracked,
+        games = sorted(board.values(), key=lambda g: (self._starts.get(g["game_id"], now), g["game_id"]))
+        return dict(games=games, rows=rows, picks=picks, combos=combos, tracked=tracked,
                     alerts=self.alerts[-30:][::-1], notes=self._notes(board, states, live))
 
     def _alert(self, now: datetime, key: str, kind: str, title: str, text: str, row: dict | None = None) -> None:
@@ -200,9 +202,10 @@ class Desk:
     def _pick_alerts(self, now: datetime, picks: list[Pick]) -> None:
         current = {f"{p.row['ticker']} {p.side.side}": p for p in picks if p.row["live"] and p.side.expected_value >= ALERT_EV}
         self._seen = {key: self._seen.get(key, 0) + 1 for key in current}
-        for key, pick in current.items():
-            if self._seen[key] >= ROUNDS_BEFORE_ALERT:
-                self._alert(now, key, "pick", f"{pick.side.side} on {pick.row['title']} at {cents(pick.side.ask_price)}",
+        for key, pick in sorted(current.items(), key=lambda item: -item[1].side.expected_value):
+            recent = sum(a["kind"] == "pick" and (now - a["time"]).total_seconds() < QUIET_MINUTES * 60 for a in self.alerts)
+            if self._seen[key] >= ROUNDS_BEFORE_ALERT and recent < MOST_ALERTS:
+                self._alert(now, f"pick {pick.row['player_id']}", "pick", f"{pick.side.side} on {pick.row['title']} at {cents(pick.side.ask_price)}",
                             " ".join(explain_live(pick)), dict(pick.row, side=pick.side.side, price=pick.side.ask_price))
 
     def _notes(self, board: dict, states: dict[str, LiveGame], live: dict[str, dict[str, Player]]) -> list[str]:

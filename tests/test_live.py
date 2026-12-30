@@ -9,7 +9,7 @@ from nba_kalshi.combos import MARGIN, build_combos, highest_price
 from nba_kalshi.data.live_feed import BoxLine, KalshiFeed, LiveGame, read_line
 from nba_kalshi.data.play_by_play import Game, elapsed_seconds, replay
 from nba_kalshi.forecasting import Pregame
-from nba_kalshi.live import Desk
+from nba_kalshi.live import MOST_ALERTS, ROUNDS_BEFORE_ALERT, Desk
 from nba_kalshi.markets.economics import cost_per_contract
 from nba_kalshi.markets.names import name_key
 from nba_kalshi.markets.parsing import PropMarket
@@ -146,10 +146,11 @@ class TestDesk:
     def fair(self):
         return make_desk().update(NOW, board(), state(), [prop(0.5, 0.52)], [])["rows"][0]["p_yes"]
 
-    def test_alert_needs_two_rounds_and_does_not_repeat(self):
+    def test_alert_must_last_and_does_not_repeat(self):
         desk, bid = make_desk(), round(self.fair() - 0.13, 2)
         prices = [prop(bid, bid + 0.01)]
-        assert not desk.update(NOW, board(), state(), prices, [])["alerts"]
+        for _ in range(ROUNDS_BEFORE_ALERT - 1):
+            assert not desk.update(NOW, board(), state(), prices, [])["alerts"]
         assert len(desk.update(NOW, board(), state(), prices, [])["alerts"]) == 1
         assert len(desk.update(NOW + timedelta(minutes=5), board(), state(), prices, [])["alerts"]) == 1
 
@@ -157,6 +158,16 @@ class TestDesk:
         assert not make_desk().update(NOW, board(), {}, [prop(0.5, 0.52)], [])["rows"]
         assert not make_desk().update(NOW, board(), state(now=2800.0), [prop(0.5, 0.52)], [])["rows"]
         assert not make_desk().update(NOW, board(), state(gained=None), [prop(0.5, 0.52)], [])["rows"]  # just started watching
+
+    def test_not_too_many_alerts(self):
+        desk, bid = make_desk(), round(self.fair() - 0.13, 2)
+        old = dict(id=1, time=NOW, kind="pick", title="", text="", row=None)
+        desk.alerts = [dict(old) for _ in range(MOST_ALERTS)]
+        later = NOW + timedelta(minutes=20)
+        for when, expected in ((NOW, MOST_ALERTS), (later, MOST_ALERTS + 1)):
+            for _ in range(ROUNDS_BEFORE_ALERT):
+                desk.update(when, board(), state(), [prop(bid, bid + 0.01)], [])
+            assert len(desk.alerts) == expected
 
     def test_disputed_numbers_are_not_used(self):
         desk, checking = make_desk(), state(25)

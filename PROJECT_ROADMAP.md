@@ -91,7 +91,9 @@ Still to come:
 - ✅ Combos across games at similar times, up to $5
 - ✅ One live page with alerts and positions to watch (`scripts/live.py`)
 - ✅ Kalshi's fee checked: the standard fee applies to NBA props and to combos
+- ✅ First live test during real games (2026-12-29)
 - ⬜ Score 100 live games against Kalshi's prices
+- ⬜ Test leaning on Kalshi's pregame price for player picks, as we already do for game winners
 - ⬜ Phone alerts, if a free way works well
 
 ## Phase 9: Extensions ⬜
